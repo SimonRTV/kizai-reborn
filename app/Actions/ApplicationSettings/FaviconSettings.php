@@ -4,6 +4,7 @@ namespace App\Actions\ApplicationSettings;
 
 use App\Models\ApplicationSetting;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Head\Enums\ImageType;
 use Laravel\Head\Facades\Head;
@@ -16,9 +17,10 @@ class FaviconSettings
 
     public const COLOR_PATTERN = '/^#[0-9a-f]{6}$/';
 
-    public const DEFAULT_THEME_COLOR = '#ff2d20';
+    /** Kizai jade, shared with the offline page (public/offline.html). */
+    public const DEFAULT_THEME_COLOR = '#173f37';
 
-    public const DEFAULT_BACKGROUND_COLOR = '#ffffff';
+    public const DEFAULT_BACKGROUND_COLOR = '#173f37';
 
     public const DIRECTORY = 'application/favicons';
 
@@ -35,6 +37,18 @@ class FaviconSettings
     public const MANIFEST_SMALL_ICON_FILE = 'web-app-manifest-192x192.png';
 
     public const MANIFEST_LARGE_ICON_FILE = 'web-app-manifest-512x512.png';
+
+    public const MANIFEST_DESCRIPTION = 'Réservations, remises et inventaires du matériel.';
+
+    /**
+     * Home-screen shortcuts of the installed app: route name => [name, short name].
+     *
+     * @var array<string, array{string, string}>
+     */
+    private const MANIFEST_SHORTCUT_ROUTES = [
+        'checkouts.create' => ['Scanner et sortir', 'Scanner'],
+        'inventory-audits.index' => ['Inventaires physiques', 'Inventaires'],
+    ];
 
     public static function isRasterDirectory(string $path): bool
     {
@@ -109,13 +123,16 @@ class FaviconSettings
     }
 
     /**
-     * Add the favicon links, theme color and manifest link to the current request's head.
+     * Add the favicon links, theme color, manifest link and installable web app meta tags to the current request's head.
      */
     public function apply(): void
     {
         $icons = $this->icons();
 
         Head::themeColor($this->get()['theme_color']);
+        Head::webAppCapable();
+        Head::meta('apple-mobile-web-app-capable', 'yes');
+        Head::appleWebAppStatusBarStyle('default');
 
         if ($icons['svg'] !== null) {
             Head::favicon($icons['svg'], type: ImageType::Svg, sizes: 'any');
@@ -130,7 +147,10 @@ class FaviconSettings
     /**
      * Build the web application manifest for the configured favicon set.
      *
-     * @return array{name: string, short_name: string, start_url: string, icons: list<array{src: string, sizes: string, type: string, purpose: string}>, theme_color: string, background_color: string, display: string}
+     * The manifest also carries the installable app metadata (start page, scope, language and shortcuts)
+     * used by the Kizai progressive web app.
+     *
+     * @return array{name: string, short_name: string, description: string, start_url: string, scope: string, lang: string, icons: list<array{src: string, sizes: string, type: string, purpose: string}>, theme_color: string, background_color: string, display: string, shortcuts: list<array{name: string, short_name: string, url: string}>}
      */
     public function manifest(string $applicationName): array
     {
@@ -140,7 +160,10 @@ class FaviconSettings
         return [
             'name' => $applicationName,
             'short_name' => $applicationName,
-            'start_url' => '/',
+            'description' => self::MANIFEST_DESCRIPTION,
+            'start_url' => route('dashboard', absolute: false),
+            'scope' => '/',
+            'lang' => 'fr-CH',
             'icons' => [
                 ['src' => $icons['manifestSmallIcon'], 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],
                 ['src' => $icons['manifestLargeIcon'], 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable'],
@@ -148,6 +171,25 @@ class FaviconSettings
             'theme_color' => $settings['theme_color'],
             'background_color' => $settings['background_color'],
             'display' => 'standalone',
+            'shortcuts' => $this->manifestShortcuts(),
         ];
+    }
+
+    /**
+     * Shortcuts to the checkout scanner and the inventory audits (skipped while a route is not registered).
+     *
+     * @return list<array{name: string, short_name: string, url: string}>
+     */
+    public function manifestShortcuts(): array
+    {
+        $shortcuts = [];
+
+        foreach (self::MANIFEST_SHORTCUT_ROUTES as $routeName => [$name, $shortName]) {
+            if (Route::has($routeName)) {
+                $shortcuts[] = ['name' => $name, 'short_name' => $shortName, 'url' => route($routeName, absolute: false)];
+            }
+        }
+
+        return $shortcuts;
     }
 }

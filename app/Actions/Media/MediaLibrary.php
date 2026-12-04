@@ -2,6 +2,8 @@
 
 namespace App\Actions\Media;
 
+use App\Models\EquipmentItem;
+use App\Models\Kit;
 use App\Models\Media;
 use App\Models\Page;
 use App\Models\User;
@@ -9,6 +11,7 @@ use App\Policies\MediaPolicy;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
 
 /**
  * @phpstan-type MediaFilters array{search: string|null, type: 'image'|'audio'|'video'|'document'|null, visibility: 'private'|'public'|null, tag: string|null, folder: int|'none'|null, sort: 'created_at'|'title'|'size', direction: 'asc'|'desc', per_page: int}
@@ -24,7 +27,12 @@ class MediaLibrary
         $imageMimes = config('media.image_mimes');
 
         return $this->scoped($user)
-            ->with(['uploader:id,name', 'pages:pages.id,pages.title,pages.deleted_at'])
+            ->with([
+                'uploader:id,name', 'pages:pages.id,pages.title,pages.deleted_at',
+                'equipmentItems:equipment_items.id,equipment_items.station_id,equipment_items.asset_tag,equipment_items.name',
+                'kits:kits.id,kits.station_id,kits.asset_tag,kits.name',
+            ])
+            ->withExists('conditionReports')
             ->when($filters['search'] !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereLike('title', '%'.$filters['search'].'%')
                 ->orWhereLike('original_name', '%'.$filters['search'].'%')
@@ -63,7 +71,7 @@ class MediaLibrary
         ];
     }
 
-    /** @return array{id: string, folder_id: int|null, title: string, original_name: string, mime_type: string, size: int, alt_text: string|null, visibility: string, tags: list<string>, is_image: bool, is_audio: bool, is_video: bool, created_at: string|null, uploader: string|null, download_url: string, stream_url: string|null, thumbnail_url: string|null, usages: list<array{id: int, title: string, url: string|null, trashed: bool}>, can: array{update: bool, delete: bool}} */
+    /** @return array{id: string, folder_id: int|null, title: string, original_name: string, mime_type: string, size: int, alt_text: string|null, visibility: string, tags: list<string>, is_image: bool, is_audio: bool, is_video: bool, created_at: string|null, uploader: string|null, download_url: string, stream_url: string|null, thumbnail_url: string|null, usages: list<array{id: int|string, title: string, url: string|null, trashed: bool}>, can: array{update: bool, delete: bool}} */
     public function item(Media $media): array
     {
         return [
@@ -77,17 +85,45 @@ class MediaLibrary
             'download_url' => route('media-files.download', $media),
             'stream_url' => $media->isPlayable() ? route('media-files.stream', $media) : null,
             'thumbnail_url' => $media->thumbnail_path !== null ? route('media-files.thumbnail', $media) : null,
-            'usages' => array_values($media->pages->map(fn (Page $page): array => [
-                'id' => $page->id, 'title' => $page->title, 'trashed' => $page->trashed(),
-                'url' => ! $page->trashed() && Gate::allows('update', $page) ? route('pages.edit', $page) : null,
-            ])->all()),
+            'usages' => [
+                ...array_values($media->pages->map(fn (Page $page): array => [
+                    'id' => $page->id, 'title' => $page->title, 'trashed' => $page->trashed(),
+                    'url' => ! $page->trashed() && Gate::allows('update', $page) ? route('pages.edit', $page) : null,
+                ])->all()),
+                ...$this->catalogUsages($media),
+            ],
             'can' => ['update' => Gate::allows('update', $media), 'delete' => Gate::allows('delete', $media)],
         ];
     }
 
-    /** @return Builder<Media> */
+    /**
+     * Equipment and kits using the file as their catalog image.
+     *
+     * @return list<array{id: string, title: string, url: string|null, trashed: bool}>
+     */
+    private function catalogUsages(Media $media): array
+    {
+        $equipment = $media->equipmentItems->map(fn (EquipmentItem $item): array => [
+            'id' => $item->id, 'title' => "{$item->asset_tag} · {$item->name}", 'trashed' => false,
+            'url' => Route::has('equipment.show') ? route('equipment.show', $item->id, absolute: false) : null,
+        ]);
+        $kits = $media->kits->map(fn (Kit $kit): array => [
+            'id' => $kit->id, 'title' => "{$kit->asset_tag} · {$kit->name}", 'trashed' => false,
+            'url' => Route::has('kits.index') ? route('kits.index', absolute: false) : null,
+        ]);
+
+        return [...array_values($equipment->all()), ...array_values($kits->all())];
+    }
+
+    /**
+     * Library scope: own files (or all with media.manage_all), never condition report evidence.
+     *
+     * @return Builder<Media>
+     */
     private function scoped(User $user): Builder
     {
-        return Media::query()->when(! $user->can(MediaPolicy::MANAGE_ALL), fn (Builder $query) => $query->where('uploaded_by', $user->id));
+        return Media::query()
+            ->whereDoesntHave('conditionReports')
+            ->when(! $user->can(MediaPolicy::MANAGE_ALL), fn (Builder $query) => $query->where('uploaded_by', $user->id));
     }
 }

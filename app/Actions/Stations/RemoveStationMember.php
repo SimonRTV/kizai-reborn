@@ -1,0 +1,52 @@
+<?php
+
+namespace App\Actions\Stations;
+
+use App\Models\Station;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Remove a member from a station unless they are its last active owner or still responsible for open reservations.
+ */
+class RemoveStationMember
+{
+    public function __construct(
+        private OpenReservationResponsibilities $openReservationResponsibilities,
+        private EnsureStationOwnerContinuity $stationOwnerContinuity,
+    ) {}
+
+    public function handle(Station $station, User $actor, User $member): void
+    {
+        DB::transaction(function () use ($station, $actor, $member): void {
+            Station::query()->lockForUpdate()->findOrFail($station->id);
+            Gate::forUser($actor)->authorize('manageMember', [$station, $member]);
+
+            /** @var User $membershipUser */
+            $membershipUser = $station->users()->whereKey($member->id)->firstOrFail();
+            $role = $membershipUser->getRelation('pivot')->getAttribute('role');
+
+            if ($role === 'owner' && ! $this->stationOwnerContinuity->hasAnotherActiveOwner($station, $member)) {
+                throw ValidationException::withMessages([
+                    'member' => 'Le dernier propriétaire actif de la station ne peut pas être retiré.',
+                ]);
+            }
+
+            if ($this->openReservationResponsibilities->exists($member, $station)) {
+                throw ValidationException::withMessages([
+                    'member' => 'Annulez ou réglez d’abord les réservations et gardes de matériel actives de ce membre.',
+                ]);
+            }
+
+            $station->users()->detach($member);
+        });
+
+        $member->refresh();
+
+        if ($member->current_station_id === $station->id) {
+            $member->update(['current_station_id' => $member->stations()->value('stations.id')]);
+        }
+    }
+}

@@ -207,6 +207,19 @@ class FaviconSettingsTest extends TestCase
         $this->assertSame('#aabbcc', app(FaviconSettings::class)->get()['theme_color']);
     }
 
+    public function test_color_validation_messages_suggest_the_kizai_jade(): void
+    {
+        $this->assertSame('#173f37', FaviconSettings::DEFAULT_THEME_COLOR);
+
+        $this->actingAs($this->administrator())
+            ->from(route('favicons.edit'))
+            ->put(route('favicons.colors.update'), ['theme_color' => 'rouge', 'background_color' => 'blanc'])
+            ->assertSessionHasErrors([
+                'theme_color' => 'Saisissez une couleur hexadécimale à six chiffres, par exemple #173f37.',
+                'background_color' => 'Saisissez une couleur hexadécimale à six chiffres, par exemple #173f37.',
+            ]);
+    }
+
     public function test_changing_the_background_color_regenerates_custom_icons(): void
     {
         Storage::fake('public');
@@ -299,7 +312,10 @@ class FaviconSettingsTest extends TestCase
             ->assertExactJson([
                 'name' => config('app.name'),
                 'short_name' => config('app.name'),
-                'start_url' => '/',
+                'description' => 'Réservations, remises et inventaires du matériel.',
+                'start_url' => '/dashboard',
+                'scope' => '/',
+                'lang' => 'fr-CH',
                 'icons' => [
                     ['src' => asset('web-app-manifest-192x192.png'), 'sizes' => '192x192', 'type' => 'image/png', 'purpose' => 'any maskable'],
                     ['src' => asset('web-app-manifest-512x512.png'), 'sizes' => '512x512', 'type' => 'image/png', 'purpose' => 'any maskable'],
@@ -307,6 +323,10 @@ class FaviconSettingsTest extends TestCase
                 'theme_color' => FaviconSettings::DEFAULT_THEME_COLOR,
                 'background_color' => FaviconSettings::DEFAULT_BACKGROUND_COLOR,
                 'display' => 'standalone',
+                'shortcuts' => [
+                    ['name' => 'Scanner et sortir', 'short_name' => 'Scanner', 'url' => '/checkouts/create'],
+                    ['name' => 'Inventaires physiques', 'short_name' => 'Inventaires', 'url' => '/inventory-audits'],
+                ],
             ]);
     }
 

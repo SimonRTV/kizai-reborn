@@ -16,6 +16,7 @@ use Laravel\Head\Enums\TwitterCard;
 use Laravel\Head\ErrorPages;
 use Laravel\Head\Facades\Head;
 use Laravel\Head\HeadBuilder;
+use RuntimeException;
 use Spatie\Permission\Models\Role;
 
 class AppServiceProvider extends ServiceProvider
@@ -33,6 +34,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->ensureLockingDatabaseInProduction();
+
         Gate::policy(Role::class, RolePolicy::class);
 
         /** @var array<class-string<Model>, mixed> $auditedModels */
@@ -43,6 +46,18 @@ class AppServiceProvider extends ServiceProvider
 
         $this->configureHead();
         $this->configureDefaults();
+    }
+
+    /**
+     * Reservations, checkouts and the ledger rely on row-level locks, which SQLite cannot provide.
+     */
+    protected function ensureLockingDatabaseInProduction(): void
+    {
+        $connection = (string) config('database.default');
+
+        if (app()->isProduction() && config("database.connections.{$connection}.driver") === 'sqlite') {
+            throw new RuntimeException('Kizai production requires a database with row-level locking. Configure MySQL or MariaDB.');
+        }
     }
 
     /**

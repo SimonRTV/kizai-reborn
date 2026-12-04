@@ -9,6 +9,7 @@ import {
     readAll,
     update,
 } from '@/actions/App/Http/Controllers/NotificationController';
+import NotificationOpenController from '@/actions/App/Http/Controllers/NotificationOpenController';
 import { ConfirmationAction, PageHeader } from '@/components/application';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,13 +23,19 @@ type NotificationItem = {
         title: string;
         body: string;
         action_path: string | null;
+        station_id?: number | null;
+        kind?: string | null;
     };
     read_at: string | null;
     created_at: string;
 };
 const props = defineProps<{
     items: Pagination<NotificationItem>;
-    filters: { status: string; category: string | null };
+    filters: {
+        status: string;
+        category: string | null;
+        station: number | null;
+    };
     categories: Record<string, { label: string; description: string }>;
 }>();
 defineOptions({
@@ -37,6 +44,13 @@ defineOptions({
 const page = usePage();
 const status = ref(props.filters.status);
 const category = ref(props.filters.category ?? '');
+const station = ref(
+    props.filters.station === null ? '' : String(props.filters.station),
+);
+const stations = computed(() => page.props.auth.stations ?? []);
+const stationNames = computed(
+    () => new Map(stations.value.map((option) => [option.id, option.name])),
+);
 const readForm = useForm({ read: true });
 const deleteForm = useForm({});
 const confirmOpen = ref(false);
@@ -45,9 +59,30 @@ const busy = computed(() => readForm.processing || deleteForm.processing);
 function filter(): void {
     router.get(
         index.url(),
-        { status: status.value, category: category.value },
+        {
+            status: status.value,
+            category: category.value,
+            station: station.value,
+        },
         { preserveState: true },
     );
+}
+function markAllAsRead(): void {
+    readForm.patch(
+        readAll.url(
+            props.filters.station === null
+                ? undefined
+                : { query: { station: props.filters.station } },
+        ),
+        { preserveScroll: true },
+    );
+}
+function stationName(item: NotificationItem): string | null {
+    const stationId = item.data.station_id;
+
+    return typeof stationId === 'number'
+        ? (stationNames.value.get(stationId) ?? null)
+        : null;
 }
 function mark(item: NotificationItem): void {
     readForm.read = item.read_at === null;
@@ -88,8 +123,12 @@ function date(value: string): string {
             <Button
                 variant="outline"
                 :disabled="busy || page.props.notifications.unreadCount === 0"
-                @click="readForm.patch(readAll.url(), { preserveScroll: true })"
-                >Tout marquer comme lu</Button
+                @click="markAllAsRead"
+                >{{
+                    filters.station === null
+                        ? 'Tout marquer comme lu'
+                        : 'Tout marquer comme lu pour cette station'
+                }}</Button
             >
             <Button
                 variant="ghost"
@@ -130,6 +169,23 @@ function date(value: string): string {
                     </option>
                 </select>
             </Field>
+            <Field v-if="stations.length" class="min-w-40 flex-1">
+                <FieldLabel for="notification-station">Station</FieldLabel>
+                <select
+                    id="notification-station"
+                    v-model="station"
+                    class="bg-background h-9 rounded-md border px-3 text-sm"
+                >
+                    <option value="">Toutes les stations</option>
+                    <option
+                        v-for="option in stations"
+                        :key="option.id"
+                        :value="String(option.id)"
+                    >
+                        {{ option.name }}
+                    </option>
+                </select>
+            </Field>
             <Button type="submit" variant="outline">Filtrer</Button>
         </form>
         <p role="status" class="text-muted-foreground text-sm">
@@ -161,6 +217,11 @@ function date(value: string): string {
                             categories[item.data.category]?.label ??
                             item.data.category
                         }}</span>
+                        <span
+                            v-if="stationName(item)"
+                            class="text-muted-foreground text-xs"
+                            >· {{ stationName(item) }}</span
+                        >
                     </div>
                     <time
                         :datetime="item.created_at"
@@ -180,7 +241,7 @@ function date(value: string): string {
                         variant="outline"
                         size="sm"
                         as-child
-                        ><Link :href="item.data.action_path"
+                        ><Link :href="NotificationOpenController(item.id)"
                             >Consulter</Link
                         ></Button
                     >

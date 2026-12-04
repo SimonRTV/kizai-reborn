@@ -4,10 +4,22 @@ namespace Tests\Feature\Console\Commands;
 
 use App\Models\User;
 use App\Policies\ActivityPolicy;
+use App\Policies\EquipmentCategoryPolicy;
+use App\Policies\EquipmentIssuePolicy;
+use App\Policies\EquipmentItemPolicy;
+use App\Policies\InventoryAuditPolicy;
+use App\Policies\KitPolicy;
+use App\Policies\LedgerEntryPolicy;
+use App\Policies\LocationPolicy;
+use App\Policies\MaintenancePlanPolicy;
 use App\Policies\MediaPolicy;
 use App\Policies\PagePolicy;
+use App\Policies\ProductionPolicy;
+use App\Policies\ReservationPolicy;
 use App\Policies\RolePolicy;
+use App\Policies\StationPolicy;
 use App\Policies\UserPolicy;
+use App\Policies\VehiclePolicy;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Hash;
 use Spatie\Permission\Models\Permission;
@@ -45,6 +57,18 @@ class MakeAdminTest extends TestCase
             ...ActivityPolicy::PERMISSIONS,
             ...RolePolicy::PERMISSIONS,
             ...UserPolicy::PERMISSIONS,
+            ...StationPolicy::PERMISSIONS,
+            ...LocationPolicy::PERMISSIONS,
+            ...EquipmentCategoryPolicy::PERMISSIONS,
+            ...EquipmentItemPolicy::PERMISSIONS,
+            ...KitPolicy::PERMISSIONS,
+            ...ReservationPolicy::PERMISSIONS,
+            ...LedgerEntryPolicy::PERMISSIONS,
+            ...EquipmentIssuePolicy::PERMISSIONS,
+            ...InventoryAuditPolicy::PERMISSIONS,
+            ...ProductionPolicy::PERMISSIONS,
+            ...VehiclePolicy::PERMISSIONS,
+            ...MaintenancePlanPolicy::PERMISSIONS,
         ])->unique()->sort()->values()->all();
 
         $this->assertSame('Ada Lovelace', $administrator->name);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { Link, usePage } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
 import {
+    Building2,
     History,
     ExternalLink,
     FileText,
@@ -12,17 +13,20 @@ import {
     Users,
     X,
 } from '@lucide/vue';
-import { computed, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { index as activityIndex } from '@/actions/App/Http/Controllers/ActivityController';
 import { index as mediaIndex } from '@/actions/App/Http/Controllers/MediaController';
 import PageController from '@/actions/App/Http/Controllers/PageController';
 import RoleController from '@/actions/App/Http/Controllers/RoleController';
+import { index as stationAdministrationIndex } from '@/actions/App/Http/Controllers/StationAdministrationController';
+import { switchMethod } from '@/actions/App/Http/Controllers/StationController';
 import UserController from '@/actions/App/Http/Controllers/UserController';
 import AppLogo from '@/components/AppLogo.vue';
 import NavFooter from '@/components/NavFooter.vue';
 import NavMain from '@/components/NavMain.vue';
 import NavUser from '@/components/NavUser.vue';
 import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
 import {
     Sidebar,
     SidebarContent,
@@ -36,7 +40,8 @@ import {
 import { dashboard } from '@/routes';
 import { edit as editSeo } from '@/routes/seo';
 import { edit as editProfile } from '@/routes/profile';
-import type { NavItem } from '@/types';
+import { materialNavigationIcon } from '@/lib/materialNavigationIcons';
+import type { MaterialNavItem, NavItem } from '@/types';
 
 const page = usePage();
 const { isMobile, setOpenMobile } = useSidebar();
@@ -44,12 +49,57 @@ watch(
     () => page.url,
     () => setOpenMobile(false),
 );
-const mainNavItems = computed<NavItem[]>(() => [
+const auth = computed(() => page.props.auth);
+const stations = computed(() => page.props.auth.stations ?? []);
+const activeStation = computed(() => page.props.auth.activeStation);
+const stationCreateUrl = computed(
+    () => page.props.navigation.stationCreateUrl ?? null,
+);
+
+function materialItems(group: MaterialNavItem['group']): NavItem[] {
+    return (page.props.navigation.material ?? [])
+        .filter((item) => item.group === group)
+        .map((item) => ({
+            title: item.title,
+            href: item.href,
+            icon: materialNavigationIcon(item.icon),
+        }));
+}
+
+const selectedStationId = ref<number | undefined>(activeStation.value?.id);
+watch(
+    () => activeStation.value?.id,
+    (stationId) => {
+        selectedStationId.value = stationId;
+    },
+);
+
+function changeStation(stationId: number) {
+    selectedStationId.value = stationId;
+
+    if (stationId === activeStation.value?.id) {
+        return;
+    }
+
+    router.post(
+        switchMethod(stationId).url,
+        {},
+        {
+            // A refused switch keeps the current station: show it again instead of the one that was picked.
+            onFinish: () => {
+                selectedStationId.value = activeStation.value?.id;
+            },
+        },
+    );
+}
+
+const workspaceItems = computed<NavItem[]>(() => [
     {
         title: 'Tableau de bord',
         href: dashboard(),
         icon: LayoutGrid,
     },
+    ...materialItems('workspace'),
     ...(page.props.auth.can.viewActivity
         ? [
               {
@@ -79,6 +129,19 @@ const mainNavItems = computed<NavItem[]>(() => [
     ...(page.props.features.public_site &&
     page.props.auth.can.manageApplicationSettings
         ? [{ title: 'Référencement SEO', href: editSeo(), icon: Search }]
+        : []),
+]);
+
+const administrationItems = computed<NavItem[]>(() => [
+    ...materialItems('administration'),
+    ...(page.props.auth.can.administerStations
+        ? [
+              {
+                  title: 'Stations',
+                  href: stationAdministrationIndex(),
+                  icon: Building2,
+              },
+          ]
         : []),
     ...(page.props.auth.can.manageUsers
         ? [
@@ -113,16 +176,6 @@ const footerNavItems = computed<NavItem[]>(() =>
     }),
 );
 
-const workspaceItems = computed(() =>
-    mainNavItems.value.filter(
-        (item) => item.icon !== Users && item.icon !== ShieldCheck,
-    ),
-);
-const managementItems = computed(() =>
-    mainNavItems.value.filter(
-        (item) => item.icon === Users || item.icon === ShieldCheck,
-    ),
-);
 const settingsItems = computed<NavItem[]>(() => [
     {
         title: 'Paramètres',
@@ -165,11 +218,39 @@ const settingsItems = computed<NavItem[]>(() => [
                     @click="setOpenMobile(false)"
                     ><X class="size-4"
                 /></Button>
+                <label
+                    v-if="stations.length"
+                    class="mt-2 block px-2 group-data-[collapsible=icon]:hidden"
+                >
+                    <span class="sr-only">Station active</span>
+                    <NativeSelect
+                        class="bg-sidebar-accent text-sidebar-foreground border-sidebar-border focus-visible:ring-sidebar-ring min-h-11 rounded-lg text-base text-white md:min-h-9 md:text-sm"
+                        data-test="station-switcher"
+                        :model-value="selectedStationId"
+                        @update:model-value="changeStation"
+                    >
+                        <option
+                            v-for="station in stations"
+                            :key="station.id"
+                            :value="station.id"
+                            class="text-kizai-charcoal"
+                        >
+                            {{ station.name }}
+                        </option>
+                    </NativeSelect>
+                </label>
+                <Link
+                    v-if="auth.can.createStation && stationCreateUrl"
+                    :href="stationCreateUrl"
+                    class="text-sidebar-foreground/65 hover:text-sidebar-foreground mx-2 mt-1 text-xs group-data-[collapsible=icon]:hidden"
+                    data-test="station-create-link"
+                    >+ Nouvel espace de station</Link
+                >
             </SidebarHeader>
 
             <SidebarContent class="gap-2">
                 <NavMain :items="workspaceItems" label="Espace de travail" />
-                <NavMain :items="managementItems" label="Administration" />
+                <NavMain :items="administrationItems" label="Administration" />
                 <NavMain :items="settingsItems" label="Préférences" />
             </SidebarContent>
 

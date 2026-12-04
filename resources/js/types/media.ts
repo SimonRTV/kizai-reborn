@@ -1,7 +1,7 @@
 import type { Pagination } from '@/types/pagination';
 
 export type MediaUsage = {
-    id: number;
+    id: number | string;
     title: string;
     url: string | null;
     trashed: boolean;

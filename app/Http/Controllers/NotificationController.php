@@ -20,6 +20,8 @@ class NotificationController extends Controller
         $query = $request->user()->notifications()->where('type', 'workspace');
         $status = $request->validated('status') ?? 'all';
         $category = $request->validated('category');
+        $station = $request->validated('station');
+        $station = $station === null ? null : (int) $station;
         if ($status === 'unread') {
             $query->whereNull('read_at');
         } elseif ($status === 'read') {
@@ -28,11 +30,14 @@ class NotificationController extends Controller
         if ($category !== null) {
             $query->where('data->category', $category);
         }
+        if ($station !== null) {
+            $query->where('data->station_id', $station);
+        }
         Head::title('Notifications');
 
         return Inertia::render('notifications/Index', [
             'items' => $query->reorder()->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->withQueryString(),
-            'filters' => ['status' => $status, 'category' => $category],
+            'filters' => ['status' => $status, 'category' => $category, 'station' => $station],
             'categories' => config('notifications.categories'),
         ]);
     }
@@ -51,7 +56,12 @@ class NotificationController extends Controller
 
     public function readAll(Request $request): RedirectResponse
     {
-        $request->user()->unreadNotifications()->where('type', 'workspace')->update(['read_at' => now()]);
+        $validated = $request->validate(['station' => ['nullable', 'integer', 'min:1']]);
+        $query = $request->user()->unreadNotifications()->where('type', 'workspace');
+        if (($validated['station'] ?? null) !== null) {
+            $query->where('data->station_id', (int) $validated['station']);
+        }
+        $query->update(['read_at' => now()]);
 
         return back();
     }

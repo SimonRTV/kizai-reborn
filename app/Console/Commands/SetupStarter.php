@@ -78,8 +78,8 @@ HELP;
             'name' => $this->option('name'),
             'locale' => $this->option('locale'),
             'timezone' => $this->option('timezone'),
-            'enable' => $this->option('enable'),
-            'disable' => $this->option('disable'),
+            'enable' => $this->listOption('enable'),
+            'disable' => $this->listOption('disable'),
         ];
         $validator = Validator::make($values, [
             'preset' => ['nullable', Rule::in(array_keys(config('starter.presets')))],
@@ -191,5 +191,17 @@ HELP;
         $this->line('Customize saved application identity in admin settings. Use a queue worker for notification emails and the scheduler for activity retention.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * A repeatable option as a list of strings.
+     *
+     * @return list<string>
+     */
+    private function listOption(string $name): array
+    {
+        $value = $this->option($name);
+
+        return is_array($value) ? array_values(array_filter($value, is_string(...))) : [];
     }
 }

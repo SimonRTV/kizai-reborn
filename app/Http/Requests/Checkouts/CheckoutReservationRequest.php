@@ -1,0 +1,79 @@
+<?php
+
+namespace App\Http\Requests\Checkouts;
+
+use App\Enums\EquipmentCondition;
+use App\Models\Reservation;
+use App\Models\User;
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\Rule;
+
+class CheckoutReservationRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        $reservation = $this->route('reservation');
+        $user = $this->user();
+
+        abort_unless($reservation instanceof Reservation && $user instanceof User, 404);
+        abort_if($reservation->station_id !== $user->current_station_id, 404);
+
+        return $user->can('checkout', $reservation);
+    }
+
+    /** @return array<string, ValidationRule|array<mixed>|string> */
+    public function rules(): array
+    {
+        $reservation = $this->route('reservation');
+        $reservationId = $reservation instanceof Reservation ? $reservation->id : '';
+
+        return [
+            'items' => ['required', 'array', 'min:1'],
+            'items.*.reservation_item_id' => ['required', 'integer', 'distinct', Rule::exists('reservation_items', 'id')->where('reservation_id', $reservationId)],
+            'items.*.condition' => ['required', Rule::enum(EquipmentCondition::class)],
+            'items.*.notes' => ['required', 'string', 'max:2000'],
+            'items.*.damage_acknowledged' => ['sometimes', 'boolean'],
+            'items.*.odometer_km' => ['nullable', 'integer', 'min:0', 'max:9999999'],
+            ...EvidencePhotoRules::for(),
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function attributes(): array
+    {
+        return [
+            'items.*.reservation_item_id' => 'élément réservé',
+            'items.*.condition' => 'état constaté',
+            'items.*.notes' => 'note de remise',
+            'items.*.damage_acknowledged' => 'confirmation des dommages',
+            'items.*.odometer_km' => 'kilométrage au départ',
+            'items.*.photos' => 'photos',
+            'items.*.photos.*' => 'photo',
+        ];
+    }
+
+    /** @return array{items: array<int, array{reservation_item_id: int, condition: string, notes: string, damage_acknowledged: bool, odometer_km: int|null, photos: list<UploadedFile>}>} */
+    public function payload(): array
+    {
+        $items = [];
+
+        foreach ($this->array('items') as $key => $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+
+            $items[] = [
+                'reservation_item_id' => (int) ($item['reservation_item_id'] ?? 0),
+                'condition' => (string) ($item['condition'] ?? ''),
+                'notes' => (string) ($item['notes'] ?? ''),
+                'damage_acknowledged' => filter_var($item['damage_acknowledged'] ?? false, FILTER_VALIDATE_BOOL),
+                'odometer_km' => is_numeric($item['odometer_km'] ?? null) ? (int) $item['odometer_km'] : null,
+                'photos' => EvidencePhotoRules::uploadedPhotos($this->file("items.{$key}.photos", [])),
+            ];
+        }
+
+        return ['items' => $items];
+    }
+}

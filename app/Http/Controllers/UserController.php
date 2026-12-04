@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Stations\JoinStation;
 use App\Actions\Users\CreateUser;
 use App\Actions\Users\DeleteUser;
 use App\Actions\Users\DisableUser;
@@ -70,7 +71,7 @@ class UserController extends Controller
     /**
      * Show the form for creating a new resource.
      */
-    public function create(Request $request): Response
+    public function create(Request $request, JoinStation $joinStation): Response
     {
         Gate::authorize('create', User::class);
 
@@ -81,6 +82,7 @@ class UserController extends Controller
         return Inertia::render('users/Create', [
             'roles' => $this->roleOptions($actor),
             'canManageVerification' => $actor->can(UserPolicy::VERIFY_EMAIL),
+            'automaticStation' => $joinStation->automaticStation()?->name,
         ]);
     }
 

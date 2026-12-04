@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
  * @property string $visibility
  * @property list<string>|null $tags
  * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
  */
 #[Fillable(['id', 'folder_id', 'uploaded_by', 'title', 'original_name', 'mime_type', 'size', 'disk', 'path', 'thumbnail_path', 'alt_text', 'visibility', 'tags'])]
 class Media extends Model
@@ -63,6 +64,40 @@ class Media extends Model
     public function pages(): MorphToMany
     {
         return $this->morphedByMany(Page::class, 'attachable', 'media_attachments')->withTrashed();
+    }
+
+    /** @return MorphToMany<EquipmentItem, $this> */
+    public function equipmentItems(): MorphToMany
+    {
+        return $this->morphedByMany(EquipmentItem::class, 'attachable', 'media_attachments');
+    }
+
+    /** @return MorphToMany<Kit, $this> */
+    public function kits(): MorphToMany
+    {
+        return $this->morphedByMany(Kit::class, 'attachable', 'media_attachments');
+    }
+
+    /** @return MorphToMany<ConditionReport, $this> */
+    public function conditionReports(): MorphToMany
+    {
+        return $this->morphedByMany(ConditionReport::class, 'attachable', 'media_attachments');
+    }
+
+    /**
+     * Whether the file is checkout or return evidence (immutable and hidden from the library).
+     */
+    public function isEvidence(): bool
+    {
+        if (array_key_exists('condition_reports_exists', $this->attributes)) {
+            return (bool) $this->attributes['condition_reports_exists'];
+        }
+
+        if ($this->relationLoaded('conditionReports')) {
+            return $this->conditionReports->isNotEmpty();
+        }
+
+        return $this->conditionReports()->exists();
     }
 
     public function isImage(): bool

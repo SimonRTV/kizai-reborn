@@ -89,9 +89,9 @@ class NotificationCenterTest extends TestCase
         $user = User::factory()->create();
         $other = User::factory()->create();
         $this->actingAs($user)->get(route('notifications.preferences'))->assertInertia(fn (Assert $page) => $page
-            ->where('email', ['account' => false, 'updates' => false]));
-        $this->put(route('notifications.preferences.update'), ['email' => ['account' => true, 'updates' => false], 'user_id' => $other->id])->assertRedirect();
-        $this->assertSame(['account' => true, 'updates' => false], $user->refresh()->notification_preferences);
+            ->where('email', ['account' => false, 'updates' => false, 'reservations' => false, 'equipment' => false, 'operations' => false]));
+        $this->put(route('notifications.preferences.update'), ['email' => ['account' => true, 'updates' => false, 'reservations' => true, 'equipment' => false, 'operations' => false], 'user_id' => $other->id])->assertRedirect();
+        $this->assertSame(['account' => true, 'updates' => false, 'reservations' => true, 'equipment' => false, 'operations' => false], $user->refresh()->notification_preferences);
         $this->assertNull($other->refresh()->notification_preferences);
         $this->assertArrayNotHasKey('notification_preferences', $user->toArray());
         $this->put(route('notifications.preferences.update'), ['email' => ['unknown' => true]])->assertSessionHasErrors('email');
@@ -158,6 +158,38 @@ class NotificationCenterTest extends TestCase
         $this->assertDatabaseCount('user_management_events', 1);
         app(DeleteUser::class)->handle($user, $actor);
         $this->assertDatabaseCount('notifications', 0);
+    }
+
+    public function test_context_is_stored_with_the_notification_and_reserved_keys_win(): void
+    {
+        $user = User::factory()->create();
+
+        $notification = app(SendNotification::class)->handle($user, 'reservations', 'Réservation approuvée', '[Studio] Marie a approuvé « Tournage ».', '/reservations/abc', true, [
+            'station_id' => 7,
+            'kind' => 'reservation_status_changed',
+            'reservation_id' => 'abc',
+            'category' => 'account',
+            'title' => 'Injected',
+            'body' => 'Injected',
+            'action_path' => 'https://example.com',
+        ]);
+
+        $this->assertInstanceOf(DatabaseNotification::class, $notification);
+        $data = $notification->fresh()?->data;
+        $this->assertSame(7, $data['station_id']);
+        $this->assertSame('reservation_status_changed', $data['kind']);
+        $this->assertSame('abc', $data['reservation_id']);
+        $this->assertSame('reservations', $data['category']);
+        $this->assertSame('Réservation approuvée', $data['title']);
+        $this->assertSame('[Studio] Marie a approuvé « Tournage ».', $data['body']);
+        $this->assertSame('/reservations/abc', $data['action_path']);
+
+        try {
+            app(SendNotification::class)->handle($user, 'reservations', 'Title', 'Body', null, true, ['nested' => ['a' => 1]]);
+            $this->fail('Non-scalar context values must be rejected.');
+        } catch (InvalidArgumentException) {
+        }
+        $this->assertDatabaseCount('notifications', 1);
     }
 
     public function test_notification_actions_reject_external_and_script_urls(): void

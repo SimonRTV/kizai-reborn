@@ -6,16 +6,50 @@ use App\Actions\Permissions\DiscoverPolicyPermissions;
 use App\Models\User;
 use App\Notifications\UserPasswordSetup;
 use App\Policies\PagePolicy;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Validator;
 use Tests\TestCase;
 
 class LocalizationTest extends TestCase
 {
+    use LazilyRefreshDatabase;
+
     public function test_application_uses_french_locales(): void
     {
         $this->assertSame('fr', app()->getLocale());
         $this->assertSame('fr', config('app.fallback_locale'));
         $this->assertSame('fr_CH', config('app.faker_locale'));
+    }
+
+    public function test_pages_are_rendered_in_french(): void
+    {
+        $this->withoutVite();
+
+        $this->get(route('login'))
+            ->assertOk()
+            ->assertSee('<html lang="fr"', false);
+    }
+
+    public function test_framework_messages_are_translated_into_french(): void
+    {
+        $this->assertSame('Le champ nom est obligatoire.', __('validation.required', ['attribute' => 'nom']));
+        $this->assertSame(
+            'Nous vous avons envoyé le lien de réinitialisation du mot de passe par e-mail.',
+            __('passwords.sent'),
+        );
+    }
+
+    public function test_material_validation_attributes_are_in_french(): void
+    {
+        $validator = Validator::make([], [
+            'asset_tag' => ['required'],
+            'responsible_user_id' => ['required'],
+            'starts_at' => ['required'],
+        ]);
+
+        $this->assertSame('Le champ identifiant d’actif est obligatoire.', $validator->errors()->first('asset_tag'));
+        $this->assertSame('Le champ personne responsable est obligatoire.', $validator->errors()->first('responsible_user_id'));
+        $this->assertSame('Le champ date de début est obligatoire.', $validator->errors()->first('starts_at'));
     }
 
     public function test_validation_messages_and_attributes_are_in_french(): void

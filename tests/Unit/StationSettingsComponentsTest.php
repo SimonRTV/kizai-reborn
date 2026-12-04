@@ -1,0 +1,148 @@
+<?php
+
+namespace Tests\Unit;
+
+use PHPUnit\Framework\TestCase;
+
+class StationSettingsComponentsTest extends TestCase
+{
+    private function source(string $path): string
+    {
+        $source = file_get_contents(dirname(__DIR__, 2).'/'.$path);
+
+        $this->assertIsString($source, $path);
+
+        return $source;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function stationSources(): array
+    {
+        $root = dirname(__DIR__, 2).'/resources/js/';
+        $files = [
+            ...(glob($root.'components/stations/*.vue') ?: []),
+            ...(glob($root.'pages/stations/*.vue') ?: []),
+            ...(glob($root.'pages/invitations/*.vue') ?: []),
+        ];
+
+        $this->assertNotEmpty($files);
+
+        return $files;
+    }
+
+    public function test_station_forms_never_bind_a_native_control_with_a_one_way_value(): void
+    {
+        foreach ($this->stationSources() as $file) {
+            $source = (string) file_get_contents($file);
+
+            $this->assertDoesNotMatchRegularExpression('/<select\b/', $source, $file.' must use NativeSelect.');
+            $this->assertDoesNotMatchRegularExpression('/<(input|textarea|NativeSelect)\b[^>]*\s:value=/s', $source, $file.' resets a control on re-render.');
+        }
+    }
+
+    public function test_member_roles_and_location_types_keep_their_selection_in_state(): void
+    {
+        $memberRow = $this->source('resources/js/components/stations/StationMemberRow.vue');
+        $locationRow = $this->source('resources/js/components/stations/StationLocationRow.vue');
+        $categoryRow = $this->source('resources/js/components/stations/StationCategoryRow.vue');
+
+        $this->assertStringContainsString('<NativeSelect', $memberRow);
+        $this->assertStringContainsString(':default-value="member.role"', $memberRow);
+        $this->assertStringContainsString(':default-value="location.type"', $locationRow);
+        $this->assertStringContainsString('v-model="isActive"', $locationRow);
+        $this->assertStringContainsString('v-model="color"', $categoryRow);
+        $this->assertStringContainsString('v-model="isActive"', $categoryRow);
+    }
+
+    public function test_the_timezone_is_a_select_fed_by_the_server_list(): void
+    {
+        $select = $this->source('resources/js/components/stations/TimezoneSelect.vue');
+
+        $this->assertStringContainsString('timezones: string[]', $select);
+        $this->assertStringContainsString('<NativeSelect', $select);
+        $this->assertStringContainsString('<optgroup', $select);
+
+        foreach (['resources/js/pages/stations/Create.vue', 'resources/js/components/stations/StationIdentityForm.vue'] as $path) {
+            $source = $this->source($path);
+
+            $this->assertStringContainsString('<TimezoneSelect', $source, $path);
+            $this->assertStringContainsString(':timezones="timezones"', $source, $path);
+            $this->assertDoesNotMatchRegularExpression('/<Input\b[^>]*name="timezone"/s', $source, $path);
+        }
+    }
+
+    public function test_the_invitation_form_states_the_configured_validity_in_french(): void
+    {
+        $panel = $this->source('resources/js/components/stations/StationTeamPanel.vue');
+
+        $this->assertStringContainsString('invitationExpiryDays: number', $panel);
+        $this->assertStringContainsString('Envoyer l’invitation valable {{ invitationValidity }}', $panel);
+        $this->assertStringNotContainsString('7 jours', $panel);
+        $this->assertStringNotContainsString('crew@example.com', $panel);
+        $this->assertStringContainsString('placeholder="prenom.nom@exemple.ch"', $panel);
+        $this->assertStringContainsString('Invitations en attente', $panel);
+        $this->assertStringContainsString('Invitations expirées', $panel);
+    }
+
+    public function test_invitations_can_be_resent_and_expired_ones_are_marked(): void
+    {
+        $row = $this->source('resources/js/components/stations/StationInvitationRow.vue');
+        $settings = $this->source('resources/js/pages/stations/Settings.vue');
+
+        $this->assertStringContainsString('Renvoyer', $row);
+        $this->assertStringContainsString('v-if="invitation.can_resend"', $row);
+        $this->assertStringContainsString('Expirée', $row);
+        $this->assertStringContainsString('StationInvitationController.resend(invitation.id)', $settings);
+        $this->assertStringContainsString('errors.invitation', $settings);
+    }
+
+    public function test_locations_and_categories_show_their_usage_and_confirm_deactivation(): void
+    {
+        $locationsPanel = $this->source('resources/js/components/stations/StationLocationsPanel.vue');
+        $locationRow = $this->source('resources/js/components/stations/StationLocationRow.vue');
+        $categoryRow = $this->source('resources/js/components/stations/StationCategoryRow.vue');
+
+        $this->assertMatchesRegularExpression('/LocationController\.store\.form\(\).*?<Textarea\s[^>]*name="notes"/s', $locationsPanel);
+        $this->assertStringContainsString('query: { location: location.id }', $locationRow);
+        $this->assertStringContainsString('query: { category: category.id }', $categoryRow);
+
+        foreach ([$locationRow, $categoryRow] as $row) {
+            $this->assertStringContainsString('EquipmentItemController.index(', $row);
+            $this->assertStringContainsString(':on-before="confirmBeforeDeactivation"', $row);
+            $this->assertStringContainsString('<ConfirmationAction', $row);
+            $this->assertStringContainsString('items_count', $row);
+        }
+
+        $this->assertStringContainsString('title="Désactiver cet emplacement ?"', $locationRow);
+        $this->assertStringContainsString('title="Désactiver cette catégorie ?"', $categoryRow);
+        $this->assertStringContainsString('kits_count', $locationRow);
+    }
+
+    public function test_the_invitation_page_lets_another_account_sign_out(): void
+    {
+        $page = $this->source('resources/js/pages/invitations/Show.vue');
+
+        $this->assertStringContainsString('switchAccountUrl: string | null', $page);
+        $this->assertStringContainsString(':action="switchAccountUrl"', $page);
+        $this->assertStringContainsString('Se déconnecter et changer de compte', $page);
+        $this->assertStringContainsString('{{ currentEmail }}', $page);
+        $this->assertStringNotContainsString('<Head', $page);
+    }
+
+    public function test_the_example_environment_disables_registration_and_enables_auto_join(): void
+    {
+        $environment = $this->source('.env.example');
+
+        $this->assertMatchesRegularExpression('/^FORTIFY_REGISTRATION_ENABLED=false$/m', $environment);
+        $this->assertMatchesRegularExpression('/^STATIONS_AUTO_JOIN=true$/m', $environment);
+    }
+
+    public function test_the_demo_image_seeder_tolerates_a_failed_glob(): void
+    {
+        $seeder = $this->source('database/seeders/DemoImageSeeder.php');
+
+        $this->assertStringContainsString("glob(public_path('images/demo-avatars/*.webp')) ?: []", $seeder);
+    }
+}

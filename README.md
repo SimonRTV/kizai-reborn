@@ -99,6 +99,7 @@ APP_NAME="My Application"
 APP_URL=http://localhost:8000
 APP_LOCALE=fr
 FORTIFY_REGISTRATION_ENABLED=false
+STATIONS_AUTO_JOIN=true
 
 DB_CONNECTION=sqlite
 QUEUE_CONNECTION=database
@@ -108,6 +109,10 @@ MAIL_MAILER=log
 `APP_URL` must match the origin used for passkeys. In production, configure a stable `PASSKEYS_USER_HANDLE_SECRET`; changing that value can invalidate the relationship between users and their WebAuthn credentials.
 
 Set `FORTIFY_REGISTRATION_ENABLED=true` to expose the public registration page and account-creation endpoint. Leave it `false` when accounts must only be created by administrators.
+
+`STATIONS_AUTO_JOIN=true` (the default) suits a single-company install: while exactly one non-archived station with an active owner exists, every account created by an administrator joins it as a plain member, without a separate invitation. Public registration never joins a station automatically. Set it to `false` to keep membership invitation-only.
+
+Once a station exists, users without a station cannot open a second, parallel one: they join through auto-join or an invitation. Only station owners and holders of the sensitive `stations.administer` permission (Administrators) can create another station. The same permission opens **Administration → Stations**, where an administrator can name an owner for a station that has lost its active owner, and archive or restore stations.
 
 Application icons, the optional full authentication logo, and sidebar footer links are managed from the authenticated settings interface rather than environment variables.
 
@@ -194,7 +199,7 @@ Do not run the demo seeder in production. Use `php artisan make:admin` to provis
 
 Application permissions are defined in policy `PERMISSIONS` constants. Optional `PERMISSION_DESCRIPTIONS` and `SENSITIVE_PERMISSIONS` metadata powers the role-management interface.
 
-Synchronize policy permissions after adding or changing a policy:
+Synchronize policy permissions after adding or changing a policy, and after every upgrade of the application (new permissions such as `stations.administer` only reach the Administrator role once synchronized):
 
 ```bash
 php artisan permissions:sync
@@ -343,11 +348,12 @@ Run tests and frontend builds sequentially. Both operations use generated Vite a
 
 1. Configure production values for `APP_ENV`, `APP_URL`, `APP_KEY`, the database, sessions, cache, mail, queues, and `PASSKEYS_USER_HANDLE_SECRET`.
 2. Install optimized PHP dependencies and build frontend assets.
-3. Run migrations and synchronize permissions.
+3. Run `php artisan migrate` and `php artisan permissions:sync` on every deployment, including each upgrade: new features (productions, vehicles, maintenance plans) add tables and permissions, and new permissions only reach the Administrator role once synchronized.
 4. Create the storage symlink used by uploaded application branding.
 5. Provision the first administrator with `make:admin` if the database has none.
-6. Run a supervised queue worker so invitations and password setup notifications are delivered.
+6. Run a supervised queue worker (`php artisan queue:work`): account and station invitations, password setup links, and reminder emails are queued and are not delivered without it.
 7. Point the web server at `public/` and verify the `/up` health endpoint.
+8. Run `php artisan schedule:run` every minute. The scheduler runs `reservations:send-operational-reminders` hourly (pickup and return reminders, daily station digest) and `maintenance:open-due` daily (opens the preventive maintenance that has come due). Reminders therefore need both the scheduler and the queue worker.
 
 A typical deployment sequence is:
 

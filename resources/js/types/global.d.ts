@@ -2,6 +2,7 @@ import type { AnalyticsConfiguration } from '@/types/analytics';
 import type { Auth } from '@/types/auth';
 import type {
     FrontendNavigationItem,
+    MaterialNavItem,
     SidebarFooterLink,
 } from '@/types/navigation';
 import type { FrontendAppearanceMode } from '@/types/ui';
@@ -48,6 +49,8 @@ declare module '@inertiajs/core' {
                 frontend: FrontendNavigationItem[];
                 resources: { title: string; url: string }[];
                 sidebarFooterLinks: SidebarFooterLink[];
+                material: MaterialNavItem[];
+                stationCreateUrl: string | null;
             };
             auth: Auth;
             sidebarOpen: boolean;

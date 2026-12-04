@@ -7,6 +7,7 @@ import {
     DropdownMenuLabel,
     DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
+import PwaInstallButton from '@/components/PwaInstallButton.vue';
 import UserInfo from '@/components/UserInfo.vue';
 import { logout } from '@/routes';
 import { edit } from '@/routes/profile';
@@ -37,6 +38,7 @@ defineProps<Props>();
                 Paramètres
             </Link>
         </DropdownMenuItem>
+        <PwaInstallButton variant="menu" />
     </DropdownMenuGroup>
     <DropdownMenuSeparator />
     <DropdownMenuItem :as-child="true">

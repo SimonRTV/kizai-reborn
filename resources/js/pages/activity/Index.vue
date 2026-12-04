@@ -72,11 +72,23 @@ const typeLabels: Record<string, string> = {
     settings: 'Paramètres',
     users: 'Utilisateurs',
     roles: 'Rôles',
+    stations: 'Stations',
 };
 const eventLabels: Record<string, string> = {
     created: 'Création',
     updated: 'Modification',
     deleted: 'Suppression',
+    disabled: 'Suspension',
+    enabled: 'Réactivation',
+    invitation_sent: 'Envoi de l’invitation',
+    password_reset_sent: 'Envoi du lien de réinitialisation',
+    password_reset: 'Réinitialisation du mot de passe',
+    password_changed: 'Changement de mot de passe',
+    security_reset: 'Réinitialisation de la sécurité',
+    owner_assigned: 'Désignation du propriétaire',
+    station_owner_assigned: 'Désignation comme propriétaire de station',
+    archived: 'Archivage',
+    restored: 'Restauration',
 };
 </script>
 

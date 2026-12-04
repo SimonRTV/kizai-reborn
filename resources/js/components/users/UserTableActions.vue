@@ -21,6 +21,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { showUserActionError } from '@/components/users/userActionErrors';
 import type { ManagedUserSummary } from '@/types';
 
 const props = defineProps<{
@@ -40,6 +41,10 @@ function deleteUser(): void {
         onSuccess: () => {
             deleteOpen.value = false;
         },
+        onError: (errors) => {
+            deleteOpen.value = false;
+            showUserActionError(errors);
+        },
         onFinish: () => {
             processing.value = null;
         },
@@ -58,6 +63,10 @@ function disableUser(): void {
             onSuccess: () => {
                 disableOpen.value = false;
             },
+            onError: (errors) => {
+                disableOpen.value = false;
+                showUserActionError(errors);
+            },
             onFinish: () => {
                 processing.value = null;
             },
@@ -71,6 +80,7 @@ function enableUser(): void {
         onStart: () => {
             processing.value = 'enable';
         },
+        onError: showUserActionError,
         onFinish: () => {
             processing.value = null;
         },

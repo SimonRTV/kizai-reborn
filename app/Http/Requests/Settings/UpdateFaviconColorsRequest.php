@@ -26,8 +26,8 @@ class UpdateFaviconColorsRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'theme_color.regex' => 'Saisissez une couleur hexadécimale à six chiffres, par exemple #ff2d20.',
-            'background_color.regex' => 'Saisissez une couleur hexadécimale à six chiffres, par exemple #ffffff.',
+            'theme_color.regex' => 'Saisissez une couleur hexadécimale à six chiffres, par exemple '.FaviconSettings::DEFAULT_THEME_COLOR.'.',
+            'background_color.regex' => 'Saisissez une couleur hexadécimale à six chiffres, par exemple '.FaviconSettings::DEFAULT_BACKGROUND_COLOR.'.',
         ];
     }
 

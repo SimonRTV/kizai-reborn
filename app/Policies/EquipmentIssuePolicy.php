@@ -1,0 +1,71 @@
+<?php
+
+namespace App\Policies;
+
+use App\Models\EquipmentIssue;
+use App\Models\EquipmentItem;
+use App\Models\User;
+
+class EquipmentIssuePolicy
+{
+    public const VIEW = 'equipment_issues.view';
+
+    public const MANAGE = 'equipment_issues.manage';
+
+    public const REPORT = 'equipment_issues.report';
+
+    /** @var list<string> */
+    public const PERMISSIONS = [self::VIEW, self::MANAGE, self::REPORT];
+
+    /** @var array<string, string> */
+    public const PERMISSION_DESCRIPTIONS = [
+        self::VIEW => 'Consulter les incidents de la station.',
+        self::MANAGE => 'Démarrer une maintenance, remettre le matériel en service et résoudre les incidents.',
+        self::REPORT => 'Signaler une panne ou un problème sur le matériel de la station.',
+    ];
+
+    public function viewAny(User $user): bool
+    {
+        $station = $user->currentStation;
+
+        return $user->can(self::VIEW) && $station !== null && $user->managesStation($station);
+    }
+
+    public function view(User $user, EquipmentIssue $issue): bool
+    {
+        return $user->can(self::VIEW) && $this->managesIssueStation($user, $issue);
+    }
+
+    public function resolve(User $user, EquipmentIssue $issue): bool
+    {
+        return $user->can(self::MANAGE) && $this->managesIssueStation($user, $issue);
+    }
+
+    public function startMaintenance(User $user, EquipmentItem $equipmentItem): bool
+    {
+        return $user->can(self::MANAGE)
+            && $user->current_station_id === $equipmentItem->station_id
+            && $user->managesStation($equipmentItem->station);
+    }
+
+    public function returnToService(User $user, EquipmentItem $equipmentItem): bool
+    {
+        return $this->startMaintenance($user, $equipmentItem);
+    }
+
+    /**
+     * Any member of the active station may report a fault, on one of its items when an item is given.
+     */
+    public function report(User $user, ?EquipmentItem $equipmentItem = null): bool
+    {
+        return $user->can(self::REPORT)
+            && $user->currentStation !== null
+            && ($equipmentItem === null || $user->current_station_id === $equipmentItem->station_id);
+    }
+
+    private function managesIssueStation(User $user, EquipmentIssue $issue): bool
+    {
+        return $user->current_station_id === $issue->station_id
+            && $user->managesStation($issue->station);
+    }
+}

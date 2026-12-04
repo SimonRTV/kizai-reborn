@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import UserController from '@/actions/App/Http/Controllers/UserController';
 import { ConfirmationAction } from '@/components/application';
 import { Button } from '@/components/ui/button';
+import { showUserActionError } from '@/components/users/userActionErrors';
 import type { ManagedUserSummary } from '@/types';
 
 const props = defineProps<{
@@ -22,6 +23,10 @@ function deleteUser(): void {
         },
         onSuccess: () => {
             isOpen.value = false;
+        },
+        onError: (errors) => {
+            isOpen.value = false;
+            showUserActionError(errors);
         },
         onFinish: () => {
             processing.value = false;

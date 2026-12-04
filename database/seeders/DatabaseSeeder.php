@@ -39,5 +39,7 @@ class DatabaseSeeder extends Seeder
                 $user->assignRole(RolePolicy::ADMINISTRATOR_ROLE);
             }
         }
+
+        $this->call(DemoStationSeeder::class);
     }
 }

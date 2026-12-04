@@ -14,6 +14,18 @@ export type NavItem = {
     isActive?: boolean;
 };
 
+/**
+ * A station-scoped navigation item built on the server by
+ * `BuildMaterialNavigation`. `icon` is a key of `materialNavigationIcons`.
+ */
+export type MaterialNavItem = {
+    key: string;
+    title: string;
+    href: string;
+    icon: string;
+    group: 'workspace' | 'administration';
+};
+
 export type SidebarFooterLink = {
     title: string;
     url: string;

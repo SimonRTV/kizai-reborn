@@ -2,8 +2,12 @@
 
 namespace App\Actions\Users;
 
+use App\Actions\Stations\EnsureStationOwnerContinuity;
+use App\Actions\Stations\OpenReservationResponsibilities;
+use App\Models\Reservation;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class DeleteUser
 {
@@ -11,6 +15,8 @@ class DeleteUser
         private EnsureAdministratorContinuity $administratorContinuity,
         private RevokeUserSessions $revokeUserSessions,
         private RecordUserManagementEvent $recordEvent,
+        private EnsureStationOwnerContinuity $stationOwnerContinuity,
+        private OpenReservationResponsibilities $openReservationResponsibilities,
     ) {}
 
     /**
@@ -24,6 +30,7 @@ class DeleteUser
                 ->whereKey($user->getKey())
                 ->firstOrFail();
 
+            $this->ensureNoStationResponsibilities($lockedUser, $actor);
             $this->administratorContinuity->deleting($lockedUser);
             $this->revokeUserSessions->handle($lockedUser);
             $this->recordEvent->handle(
@@ -33,7 +40,39 @@ class DeleteUser
                 __('Permanently deleted the account.'),
             );
             $lockedUser->notifications()->delete();
+            $this->stationOwnerContinuity->archiveStationsOnlyUsedBy($lockedUser);
+            Reservation::query()->where('responsible_user_id', $lockedUser->getKey())->toBase()->update(['responsible_user_id' => null]);
+            Reservation::query()->where('requested_by_id', $lockedUser->getKey())->toBase()->update(['requested_by_id' => null]);
             $lockedUser->delete();
         });
+    }
+
+    /**
+     * The only active owner of a shared station and users still responsible for open reservations or equipment cannot be deleted.
+     *
+     * A station whose only member is the deleted account is archived instead (nobody else can reach it).
+     * Self-service deletion reports under `password` (profile form); admin deletion under `user`.
+     */
+    private function ensureNoStationResponsibilities(User $user, ?User $actor): void
+    {
+        $isSelfService = $actor !== null && $actor->is($user);
+        $errorKey = $isSelfService ? 'password' : 'user';
+        $station = $this->stationOwnerContinuity->stationRelyingOn($user);
+
+        if ($station !== null) {
+            throw ValidationException::withMessages([
+                $errorKey => $isSelfService
+                    ? "Vous êtes le seul propriétaire actif de la station « {$station->name} » : nommez un autre propriétaire dans les paramètres de la station (ou demandez à un administrateur de le faire dans Administration → Stations) avant de supprimer votre compte."
+                    : "Ce compte est le seul propriétaire actif de la station « {$station->name} » : un autre propriétaire doit d’abord être nommé, dans les paramètres de la station ou par un administrateur dans Administration → Stations.",
+            ]);
+        }
+
+        if ($this->openReservationResponsibilities->exists($user)) {
+            throw ValidationException::withMessages([
+                $errorKey => $isSelfService
+                    ? 'Annulez ou réglez d’abord vos réservations et gardes de matériel actives avant de supprimer votre compte.'
+                    : 'Ce compte a encore des réservations ou des gardes de matériel actives : annulez-les ou réglez-les d’abord.',
+            ]);
+        }
     }
 }

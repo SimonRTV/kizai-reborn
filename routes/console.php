@@ -15,3 +15,9 @@ Schedule::command('model:prune', ['--model' => [Activity::class]])
 
 Schedule::command('model:prune', ['--model' => [CsvImport::class]])
     ->hourly()->withoutOverlapping();
+
+Schedule::command('reservations:send-operational-reminders')
+    ->hourly()->withoutOverlapping(10);
+
+Schedule::command('maintenance:open-due')
+    ->daily()->withoutOverlapping(10);

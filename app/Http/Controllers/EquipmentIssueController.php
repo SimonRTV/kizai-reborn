@@ -1,0 +1,202 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\ConditionReports\SerializeConditionReports;
+use App\Actions\Issues\ReportEquipmentIssue;
+use App\Actions\Issues\ResolveEquipmentIssue;
+use App\Actions\Issues\UpdateEquipmentIssueDetails;
+use App\Actions\Maintenance\CompletePreventiveMaintenance;
+use App\Enums\EquipmentCondition;
+use App\Enums\EquipmentIssueStatus;
+use App\Enums\EquipmentIssueType;
+use App\Enums\EquipmentLifecycleStatus;
+use App\Http\Requests\Operations\CompleteEquipmentIssueRequest;
+use App\Http\Requests\Operations\IndexEquipmentIssueRequest;
+use App\Http\Requests\Operations\ResolveEquipmentIssueRequest;
+use App\Http\Requests\Operations\StoreEquipmentIssueRequest;
+use App\Http\Requests\Operations\UpdateEquipmentIssueDetailsRequest;
+use App\Models\ConditionReport;
+use App\Models\EquipmentIssue;
+use App\Models\EquipmentItem;
+use App\Models\Station;
+use App\Policies\EquipmentIssuePolicy;
+use Illuminate\Contracts\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class EquipmentIssueController extends Controller
+{
+    /** Number of issues per page of the queue. */
+    private const PER_PAGE = 20;
+
+    /** Number of out-of-service items without an open issue listed above the queue. */
+    private const OUT_OF_SERVICE_LIMIT = 50;
+
+    private const EQUIPMENT_COLUMNS = 'id,asset_tag,name,condition,lifecycle_status,custody_status,current_location_id';
+
+    public function index(IndexEquipmentIssueRequest $request, SerializeConditionReports $serializeConditionReports): Response
+    {
+        $station = $this->currentStation($request);
+        $status = $request->status();
+        $type = $request->type();
+
+        $issues = $station->equipmentIssues()
+            ->when($status !== IndexEquipmentIssueRequest::ALL, fn (Builder $query): Builder => $query->where('status', $status))
+            ->when($type !== null, fn (Builder $query): Builder => $query->where('type', $type))
+            ->with([
+                'equipmentItem' => fn (BelongsTo $query): BelongsTo => $query
+                    ->select(explode(',', self::EQUIPMENT_COLUMNS))
+                    ->withCount(['issues as open_issues_count' => fn (Builder $query): Builder => $query->where('status', EquipmentIssueStatus::Open)]),
+                'reservation:id,title',
+                'openedBy:id,name',
+                'resolvedBy:id,name',
+                'conditionReport.attachments',
+                'conditionReport.actor:id,name',
+                'conditionReport.location:id,name',
+                'conditionReport.equipmentItem:id,asset_tag,name',
+                'maintenancePlan:id,name',
+            ])
+            ->latest('opened_at')
+            ->latest('id')
+            ->paginate(self::PER_PAGE)
+            ->withQueryString();
+
+        $reports = $issues->getCollection()
+            ->pluck('conditionReport')
+            ->filter(fn (?ConditionReport $report): bool => $report !== null)
+            ->values();
+        $serializedReports = collect($serializeConditionReports->handle($reports))->keyBy('id');
+
+        return Inertia::render('issues/Index', [
+            'issues' => $issues->through(fn (EquipmentIssue $issue): array => [
+                'id' => $issue->id,
+                'type' => $issue->type->value,
+                'status' => $issue->status->value,
+                'description' => $issue->description,
+                'resolution_notes' => $issue->resolution_notes,
+                'opened_at' => $issue->opened_at->toIso8601String(),
+                'resolved_at' => $issue->resolved_at?->toIso8601String(),
+                'scheduled_for' => $issue->scheduled_for?->toDateString(),
+                'expected_back_on' => $issue->expected_back_on?->toDateString(),
+                'vendor' => $issue->vendor,
+                'cost_cents' => $issue->cost_cents,
+                'maintenance_plan' => $issue->maintenancePlan?->only(['id', 'name']),
+                'equipment_item' => [
+                    ...$this->serializeEquipment($issue->equipmentItem),
+                    'open_issues_count' => (int) $issue->equipmentItem->getAttribute('open_issues_count'),
+                ],
+                'reservation' => $issue->reservation?->only(['id', 'title']),
+                'opened_by' => $issue->openedBy?->only(['id', 'name']),
+                'resolved_by' => $issue->resolvedBy?->only(['id', 'name']),
+                'condition_report' => $issue->condition_report_id === null ? null : $serializedReports->get($issue->condition_report_id),
+            ]),
+            'status' => $status,
+            'type' => $type ?? IndexEquipmentIssueRequest::ALL,
+            'types' => collect(EquipmentIssueType::cases())
+                ->map(fn (EquipmentIssueType $type): array => ['value' => $type->value, 'label' => $type->label()])
+                ->values(),
+            'outOfService' => $this->outOfServiceWithoutIssue($station),
+            'timezone' => $station->timezone,
+            'currency' => $station->currency,
+            'locations' => $station->locations()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'conditions' => collect(EquipmentCondition::cases())
+                ->map(fn (EquipmentCondition $condition): array => ['value' => $condition->value, 'label' => $condition->label()])
+                ->values(),
+            'lifecycleStatuses' => array_column(ResolveEquipmentIssue::OUTCOMES, 'value'),
+            'canManage' => $request->user()->can(EquipmentIssuePolicy::MANAGE)
+                && $request->user()->managesStation($station),
+        ]);
+    }
+
+    /**
+     * Any member of the station reports a problem on one of its items; the equipment stays in service.
+     */
+    public function store(StoreEquipmentIssueRequest $request, EquipmentItem $equipmentItem, ReportEquipmentIssue $report): RedirectResponse
+    {
+        $issue = $report->handle($equipmentItem, $request->user(), $request->type(), $request->description());
+
+        return $this->withSuccessToast(
+            back(fallback: route('equipment.show', $equipmentItem)),
+            $issue->wasRecentlyCreated
+                ? 'Problème signalé. Les responsables de la station sont prévenus.'
+                : 'Signalement ajouté à l’incident déjà ouvert pour ce matériel. Les responsables sont prévenus.',
+        );
+    }
+
+    public function update(ResolveEquipmentIssueRequest $request, EquipmentIssue $equipmentIssue, ResolveEquipmentIssue $resolve): RedirectResponse
+    {
+        abort_unless($equipmentIssue->station_id === $this->currentStation($request)->id, 404);
+
+        $issue = $resolve->handle($equipmentIssue, $request->user(), $request->payload());
+        $staysOutOfService = $request->payload()['lifecycle_status'] === EquipmentLifecycleStatus::Active->value
+            && $issue->equipmentItem->lifecycle_status !== EquipmentLifecycleStatus::Active;
+
+        return $this->withSuccessToast(back(), $staysOutOfService
+            ? 'Incident matériel résolu. Le matériel reste hors service : un autre ordre de travail est encore en cours.'
+            : 'Incident matériel résolu.');
+    }
+
+    /**
+     * Keep the work-order details of an open issue up to date (planning, vendor, cost so far, follow-up note).
+     */
+    public function updateDetails(UpdateEquipmentIssueDetailsRequest $request, EquipmentIssue $equipmentIssue, UpdateEquipmentIssueDetails $updateDetails): RedirectResponse
+    {
+        $issue = $updateDetails->handle($equipmentIssue, $request->user(), $request->payload());
+        $affected = $issue->getRelation('affectedReservations')->count();
+
+        return $this->withSuccessToast(
+            back(fallback: route('issues.index')),
+            'Suivi de l’incident mis à jour.'.match (true) {
+                $affected === 0 => '',
+                $affected === 1 => ' 1 réservation à venir perd ce matériel : ses responsables ont été prévenus.',
+                default => " {$affected} réservations à venir perdent ce matériel : leurs responsables ont été prévenus.",
+            },
+        );
+    }
+
+    /**
+     * "Marquer comme fait": close a preventive work order whose equipment stayed in service.
+     */
+    public function complete(CompleteEquipmentIssueRequest $request, EquipmentIssue $equipmentIssue, CompletePreventiveMaintenance $complete): RedirectResponse
+    {
+        $complete->handle($equipmentIssue, $request->user(), $request->payload());
+
+        return $this->withSuccessToast(back(fallback: route('maintenance.index')), 'Entretien marqué comme fait. Le plan est reprogrammé.');
+    }
+
+    /**
+     * Equipment in maintenance or missing that no open issue explains: it can only be put back into service.
+     *
+     * @return list<array{id: string, asset_tag: string, name: string, condition: string, lifecycle_status: string, custody_status: string, current_location_id: int|null}>
+     */
+    private function outOfServiceWithoutIssue(Station $station): array
+    {
+        return array_values($station->equipmentItems()
+            ->whereIn('lifecycle_status', [EquipmentLifecycleStatus::Maintenance, EquipmentLifecycleStatus::Missing])
+            ->whereDoesntHave('issues', fn (Builder $query): Builder => $query->where('status', EquipmentIssueStatus::Open))
+            ->orderBy('asset_tag')
+            ->limit(self::OUT_OF_SERVICE_LIMIT)
+            ->get(explode(',', self::EQUIPMENT_COLUMNS))
+            ->map(fn (EquipmentItem $equipment): array => $this->serializeEquipment($equipment))
+            ->all());
+    }
+
+    /**
+     * @return array{id: string, asset_tag: string, name: string, condition: string, lifecycle_status: string, custody_status: string, current_location_id: int|null}
+     */
+    private function serializeEquipment(EquipmentItem $equipment): array
+    {
+        return [
+            'id' => $equipment->id,
+            'asset_tag' => $equipment->asset_tag,
+            'name' => $equipment->name,
+            'condition' => $equipment->condition->value,
+            'lifecycle_status' => $equipment->lifecycle_status->value,
+            'custody_status' => $equipment->custody_status->value,
+            'current_location_id' => $equipment->current_location_id,
+        ];
+    }
+}

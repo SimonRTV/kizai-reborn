@@ -5,6 +5,7 @@ use App\Http\Controllers\ActivityController;
 use App\Http\Controllers\BulkMediaController;
 use App\Http\Controllers\BulkPageController;
 use App\Http\Controllers\CsvImportController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MediaController;
 use App\Http\Controllers\MediaFileController;
 use App\Http\Controllers\MediaFolderController;
@@ -61,7 +62,7 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
         Route::delete('seo/{target}/images/{field}', [SeoController::class, 'destroyImage'])
             ->where(['target' => 'defaults|home|[0-9]+', 'field' => 'og_image|twitter_image'])->name('seo.images.destroy');
     });
-    Route::inertia('dashboard', 'Dashboard')
+    Route::get('dashboard', DashboardController::class)
         ->name('dashboard')
         ->withHead(title: 'Tableau de bord');
     Route::middleware(EnsureFeatureEnabled::class.':starter.features.media')->group(function () {
@@ -138,3 +139,12 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
 });
 
 require __DIR__.'/settings.php';
+
+require __DIR__.'/material/stations.php';
+require __DIR__.'/material/catalog.php';
+require __DIR__.'/material/reservations.php';
+require __DIR__.'/material/productions.php';
+require __DIR__.'/material/vehicles.php';
+require __DIR__.'/material/checkouts.php';
+require __DIR__.'/material/operations.php';
+require __DIR__.'/material/platform.php';

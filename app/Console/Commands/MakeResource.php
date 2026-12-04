@@ -59,7 +59,8 @@ HELP;
 
     public function handle(Filesystem $files): int
     {
-        $name = (string) $this->argument('name');
+        $nameArgument = $this->argument('name');
+        $name = is_string($nameArgument) ? $nameArgument : '';
         if (! preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $name) || Str::singular($name) !== $name) {
             $this->error('Use a singular PascalCase name, for example Project or ProjectNote.');
 
@@ -79,13 +80,15 @@ HELP;
         $plural = Str::pluralStudly($name);
         $route = Str::kebab($plural);
         $table = Str::snake($plural);
-        $label = $this->option('label') ?? Str::headline($plural);
+        $labelOption = $this->option('label');
+        $label = is_string($labelOption) ? $labelOption : Str::headline($plural);
         if (! preg_match('/^[\p{L}\p{N}][\p{L}\p{N} _-]{0,79}$/u', $label)) {
             $this->error('The label must contain 1–80 letters, numbers, spaces, underscores, or hyphens.');
 
             return self::FAILURE;
         }
-        $stubDirectory = $this->option('stubs');
+        $stubOption = $this->option('stubs');
+        $stubDirectory = is_string($stubOption) ? $stubOption : null;
         if ($stubDirectory !== null && ! $files->isDirectory($stubDirectory)) {
             $this->error('The custom stub directory does not exist.');
 

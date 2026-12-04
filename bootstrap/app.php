@@ -8,6 +8,9 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Middleware\AddLinkHeadersForPreloadedAssets;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Laravel\Head\Facades\Head;
+use Symfony\Component\HttpFoundation\Response;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -34,4 +37,29 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->respond(function (Response $response, Throwable $_exception, Request $request): Response {
+            $status = $response->getStatusCode();
+
+            if ($status === 419 && $request->hasHeader('X-Inertia')) {
+                Inertia::flash('toast', [
+                    'type' => 'error',
+                    'message' => 'Votre session a expiré. Veuillez réessayer.',
+                ]);
+
+                return Inertia::back();
+            }
+
+            if (! app()->environment(['local', 'testing'])
+                && ($request->hasHeader('X-Inertia') || ! $request->expectsJson())
+                && in_array($status, [403, 404, 500, 503], true)) {
+                Head::status($status);
+
+                return Inertia::render('Error', ['status' => $status])
+                    ->toResponse($request)
+                    ->setStatusCode($status);
+            }
+
+            return $response;
+        });
     })->create();

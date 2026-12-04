@@ -1,0 +1,235 @@
+<script setup lang="ts">
+import { Form } from '@inertiajs/vue3';
+import { ClipboardCheck, ShieldCheck } from '@lucide/vue';
+import { computed, reactive, watch } from 'vue';
+import ReservationCheckoutController from '@/actions/App/Http/Controllers/ReservationCheckoutController';
+import ConditionSelect from '@/components/checkouts/ConditionSelect.vue';
+import { custodyItemError } from '@/components/checkouts/custodyErrors';
+import EvidencePhotoInput from '@/components/checkouts/EvidencePhotoInput.vue';
+import { needsEvidencePhoto } from '@/components/checkouts/evidencePhotos';
+import InputError from '@/components/InputError.vue';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
+import OdometerInput from '@/components/vehicles/OdometerInput.vue';
+import type {
+    EquipmentCondition,
+    LocationOption,
+    ReservationDetail,
+    ReservationItem,
+} from '@/types';
+
+/**
+ * Handover of reserved lines: condition, mandatory note and evidence per selected line.
+ *
+ * As on the server, a photo is only required when the observed condition differs from the recorded one
+ * (never for a missing item), damaged-but-usable equipment must be acknowledged, and an unusable or
+ * missing item is released instead of handed over (the note is kept as the reason).
+ *
+ * Unchecked lines have their inputs disabled, so the browser leaves them out of the multipart submission.
+ * The observed conditions are held in state keyed by line id so re-renders of the form never revert them.
+ */
+const props = defineProps<{
+    reservation: ReservationDetail;
+    locations: LocationOption[];
+    timezone: string;
+}>();
+
+const reservedItems = computed(() =>
+    props.reservation.items.filter((item) => item.status === 'reserved'),
+);
+const selected = reactive<Record<number, boolean>>({});
+const conditions = reactive<Record<number, EquipmentCondition>>({});
+
+/** Seed the defaults of lines that appear; lines already being filled in keep the user's choices. */
+watch(
+    reservedItems,
+    (items) => {
+        for (const item of items) {
+            if (item.id in selected) {
+                continue;
+            }
+
+            selected[item.id] = true;
+            conditions[item.id] = item.equipment_item.condition;
+        }
+    },
+    { immediate: true },
+);
+const selectedCount = computed(
+    () => reservedItems.value.filter((item) => selected[item.id]).length,
+);
+
+/**
+ * Ticks or unticks a line; the lines of an indivisible kit (a van's fitted loadout) follow together,
+ * as the server refuses to hand over only part of such a kit.
+ */
+function toggle(item: ReservationItem, isSelected: boolean): void {
+    const kit = item.source_kit;
+    const lines = kit?.is_indivisible
+        ? reservedItems.value.filter((line) => line.source_kit_id === kit.id)
+        : [item];
+
+    for (const line of lines) {
+        selected[line.id] = isSelected;
+    }
+}
+</script>
+
+<template>
+    <section
+        class="admin-panel bg-card rounded-xl border p-5 shadow-sm"
+        aria-labelledby="handover-title"
+    >
+        <div class="flex items-center gap-3">
+            <ClipboardCheck class="text-primary size-5" aria-hidden="true" />
+            <div>
+                <h2 id="handover-title" class="font-semibold">
+                    Remettre le matériel
+                </h2>
+                <p class="text-muted-foreground text-xs">
+                    Enregistrez l’état de chaque ligne sélectionnée. Une photo
+                    n’est demandée que si l’état constaté diffère de l’état
+                    enregistré.
+                </p>
+            </div>
+        </div>
+        <Form
+            v-bind="ReservationCheckoutController.form(reservation.id)"
+            #default="{ errors, processing }"
+            :options="{ preserveScroll: true }"
+            class="mt-5 grid gap-4"
+        >
+            <article
+                v-for="item in reservedItems"
+                :key="item.id"
+                class="grid min-w-0 gap-4 rounded-lg border p-4"
+                :class="{ 'opacity-60': !selected[item.id] }"
+            >
+                <label class="flex items-center gap-3 font-medium">
+                    <input
+                        :checked="selected[item.id]"
+                        type="checkbox"
+                        class="accent-kizai-jade size-4"
+                        @change="
+                            toggle(
+                                item,
+                                ($event.target as HTMLInputElement).checked,
+                            )
+                        "
+                    />
+                    <span class="min-w-0">
+                        <span class="text-primary font-mono text-xs">{{
+                            item.equipment_item.asset_tag
+                        }}</span>
+                        · {{ item.equipment_item.name }}
+                    </span>
+                </label>
+                <input
+                    :disabled="!selected[item.id]"
+                    type="hidden"
+                    :name="`items[${item.id}][reservation_item_id]`"
+                    :value="item.id"
+                />
+                <div class="grid gap-3 md:grid-cols-3">
+                    <ConditionSelect
+                        :id="`handover-${item.id}-condition`"
+                        :name="`items[${item.id}][condition]`"
+                        v-model="conditions[item.id]"
+                        label="État constaté"
+                        :disabled="!selected[item.id]"
+                    />
+                    <div class="grid min-w-0 gap-2 md:col-span-2">
+                        <label
+                            :for="`handover-${item.id}-notes`"
+                            class="text-sm font-medium"
+                            >Note de remise obligatoire</label
+                        >
+                        <Input
+                            :id="`handover-${item.id}-notes`"
+                            :disabled="!selected[item.id]"
+                            :name="`items[${item.id}][notes]`"
+                            required
+                            maxlength="2000"
+                            placeholder="Accessoires vérifiés, usure visible, confirmation…"
+                        />
+                    </div>
+                </div>
+                <p
+                    v-if="
+                        selected[item.id] &&
+                        ['unusable', 'missing'].includes(conditions[item.id])
+                    "
+                    class="text-kizai-terracotta text-xs"
+                >
+                    Cet élément ne sera pas remis : la ligne est libérée et la
+                    note en devient le motif.
+                </p>
+                <OdometerInput
+                    v-if="item.equipment_item.vehicle"
+                    :id="`handover-${item.id}-odometer`"
+                    :name="`items[${item.id}][odometer_km]`"
+                    label="Kilométrage au départ"
+                    :plate="item.equipment_item.vehicle.plate"
+                    :last-reading="item.equipment_item.vehicle.odometer_km"
+                    :disabled="!selected[item.id]"
+                />
+                <EvidencePhotoInput
+                    :id="`handover-${item.id}-photos`"
+                    :name="`items[${item.id}][photos][]`"
+                    :disabled="!selected[item.id]"
+                    :required="
+                        needsEvidencePhoto(
+                            conditions[item.id],
+                            item.equipment_item.condition,
+                        )
+                    "
+                />
+                <label
+                    class="bg-muted/50 flex items-start gap-2 rounded-lg p-3 text-xs"
+                >
+                    <input
+                        type="hidden"
+                        :name="`items[${item.id}][damage_acknowledged]`"
+                        value="0"
+                        :disabled="!selected[item.id]"
+                    />
+                    <input
+                        type="checkbox"
+                        :name="`items[${item.id}][damage_acknowledged]`"
+                        value="1"
+                        :disabled="!selected[item.id]"
+                        :required="
+                            selected[item.id] &&
+                            conditions[item.id] === 'damaged_usable'
+                        "
+                        class="accent-kizai-jade mt-0.5"
+                    />
+                    Je reconnais tout dommage utilisable enregistré avant de
+                    prendre le matériel sous ma garde.
+                </label>
+                <InputError
+                    :message="
+                        custodyItemError(errors, item.id, [
+                            'reservation_item_id',
+                            'condition',
+                            'notes',
+                            'photos',
+                            'damage_acknowledged',
+                            'odometer_km',
+                        ])
+                    "
+                />
+            </article>
+            <InputError :message="errors.items ?? errors.reservation" />
+            <Button
+                type="submit"
+                class="justify-self-start"
+                :disabled="processing || selectedCount === 0"
+            >
+                <Spinner v-if="processing" />
+                <ShieldCheck v-else class="size-4" />Enregistrer la sortie
+            </Button>
+        </Form>
+    </section>
+</template>
