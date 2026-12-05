@@ -4,6 +4,7 @@ namespace App\Actions\Reservations;
 
 use App\Actions\Ledger\RecordLedgerEntry;
 use App\Actions\Notifications\ImportantEventNotifier;
+use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\LedgerEventType;
 use App\Enums\ReservationStatus;
 use App\Models\EquipmentItem;
@@ -21,6 +22,13 @@ use Illuminate\Validation\ValidationException;
  * (ReservationAvailabilityService::operationalBlockers). Transient custody (checked out, pending
  * inspection) never does; the handover enforces physical availability.
  *
+ * A van booking stays approvable when only fitted items of its loadout are blocked for the period
+ * (VehicleLoadoutAvailability::blockedFittedLines): their lines are kept and flagged rather than dropped, since
+ * the item may still come back in time; the approval ledger entry lists them (`left_out_fitted_items`), the
+ * crew is told, and the handover records them as not issued if they still cannot leave. Fitted items the last save
+ * left out that could travel again for the period (VehicleLoadoutAvailability::availableAgain) are booked again
+ * first, and listed in the approval ledger entry (`added_back_fitted_items`).
+ *
  * When conflicts are overridden, the `reservation.conflict_overridden` ledger entry is written
  * immediately before `reservation.approved` in the same transaction; checkout relies on it. The
  * responsible person of each overridden booking is told that the equipment is now promised twice.
@@ -32,6 +40,7 @@ class ApproveReservation
         private ReservationConflictService $conflicts,
         private ReservationAvailabilityService $availability,
         private ImportantEventNotifier $notifier,
+        private VehicleLoadoutAvailability $loadouts,
     ) {}
 
     /**
@@ -55,11 +64,27 @@ class ApproveReservation
             }
 
             $reservation->load(['station', 'items.equipmentItem']);
+            $addedBack = $this->loadouts->availableAgain($reservation);
+
+            foreach ($addedBack as $item) {
+                $reservation->items()->create([
+                    'equipment_item_id' => $item['equipment_item_id'],
+                    'source_kit_id' => $item['kit_id'],
+                    'source_kit_name' => $item['kit_name'],
+                ]);
+            }
+
+            if ($addedBack !== []) {
+                $reservation->load('items.equipmentItem');
+            }
+
             /** @var array<int, string> $equipmentIds */
             $equipmentIds = $reservation->items->pluck('equipment_item_id')->all();
             $lockedEquipment = EquipmentItem::query()->whereIn('id', $equipmentIds)->lockForUpdate()->get();
-            $blockers = $this->availability->operationalBlockers($reservation->station, $lockedEquipment, $reservation->starts_at);
-            $unavailable = $lockedEquipment->first(fn (EquipmentItem $item): bool => isset($blockers[$item->id]));
+            $blockedFittedLines = $this->loadouts->blockedFittedLines($reservation);
+            $checkedEquipment = $lockedEquipment->reject(fn (EquipmentItem $item): bool => isset($blockedFittedLines[$item->id]));
+            $blockers = $this->availability->operationalBlockers($reservation->station, $checkedEquipment, $reservation->starts_at);
+            $unavailable = $checkedEquipment->first(fn (EquipmentItem $item): bool => isset($blockers[$item->id]));
 
             if ($unavailable !== null) {
                 throw ValidationException::withMessages([
@@ -69,7 +94,7 @@ class ApproveReservation
 
             $conflicts = $this->conflicts->find(
                 $reservation->station,
-                $equipmentIds,
+                array_values(array_diff($equipmentIds, array_keys($blockedFittedLines))),
                 $reservation->starts_at,
                 $reservation->ends_at,
                 $reservation->id,
@@ -122,9 +147,17 @@ class ApproveReservation
                 LedgerEventType::ReservationApproved,
                 "Réservation approuvée : {$reservation->title}",
                 $items,
-                ['reservation_id' => $reservation->id],
+                ['reservation_id' => $reservation->id, ...($blockedFittedLines !== [] || $addedBack !== []
+                    ? ['payload' => [
+                        ...($blockedFittedLines !== [] ? [VehicleLoadoutAvailability::PAYLOAD_KEY => array_values($blockedFittedLines)] : []),
+                        ...($addedBack !== [] ? ['added_back_fitted_items' => array_map(
+                            fn (array $item): array => array_intersect_key($item, array_flip(['equipment_item_id', 'asset_tag', 'name', 'vehicle_plate'])),
+                            $addedBack,
+                        )] : []),
+                    ]]
+                    : [])],
             );
-            $this->notifier->reservationStatusChanged($reservation, $actor);
+            $this->notifier->reservationStatusChanged($reservation, $actor, $this->loadouts->note($this->loadouts->forReservation($reservation)));
 
             // A reason carried over from the previous approval only covers bookings whose crews were told then.
             foreach ($conflicts as $conflict) {

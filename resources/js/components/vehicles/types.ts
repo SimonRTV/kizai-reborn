@@ -1,4 +1,4 @@
-import type { VehicleReservationSummary } from '@/types';
+import type { LeftOutFittedItem, VehicleReservationSummary } from '@/types';
 import type { VehicleStatus } from './vehicleLabels';
 
 /** The fields every van card and page shows (`VehicleController::profile`). */
@@ -25,6 +25,8 @@ export type VehicleProfile = {
 /** Where the van stands now and what comes next (`VehicleBoard::handle`). */
 export type VehicleBoardEntry = {
     status: VehicleStatus;
+    /** Fitted items the van would leave without now; they do not change its status. */
+    left_out_fitted_items: LeftOutFittedItem[];
     current_reservation: VehicleReservationSummary | null;
     next_reservation: VehicleReservationSummary | null;
     next_maintenance: {

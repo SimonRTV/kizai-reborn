@@ -6,6 +6,7 @@ use App\Actions\Checkouts\CheckoutCart;
 use App\Actions\Checkouts\CreateQrCheckout;
 use App\Actions\Productions\SelectableProductions;
 use App\Actions\Reservations\IndivisibleKitMembership;
+use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\ReservationStatus;
 use App\Http\Requests\Checkouts\CheckoutLookupRequest;
 use App\Http\Requests\Checkouts\StoreQrCheckoutRequest;
@@ -122,7 +123,7 @@ class CheckoutController extends Controller
         return response()->json(['results' => $equipment->concat($kits)->values()]);
     }
 
-    public function store(StoreQrCheckoutRequest $request, CheckoutCart $checkoutCart, CreateQrCheckout $createCheckout): RedirectResponse
+    public function store(StoreQrCheckoutRequest $request, CheckoutCart $checkoutCart, CreateQrCheckout $createCheckout, VehicleLoadoutAvailability $loadouts): RedirectResponse
     {
         $station = $this->currentStation($request);
 
@@ -134,7 +135,7 @@ class CheckoutController extends Controller
             ? 'Sortie du matériel enregistrée.'
             : 'Réservation créée pour approbation et remise.';
 
-        return $this->withSuccessToast(to_route('reservations.show', $reservation), $message);
+        return $this->withReservationToast(to_route('reservations.show', $reservation), $message, $loadouts->note($loadouts->forReservation($reservation), departed: $reservation->status === ReservationStatus::CheckedOut));
     }
 
     /**

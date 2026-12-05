@@ -105,12 +105,14 @@ class VehicleReservationTest extends TestCase
         $this->assertSame('Déjà réservé pour cette période.', $vehicles['VD 200']['reason']);
         $this->assertTrue($vehicles['VD 200']['booked_by_production']);
 
+        // A fitted item in maintenance no longer keeps the van at the depot: the van leaves without it.
         $this->fitted->update(['lifecycle_status' => 'maintenance']);
         $vehicles = collect($this->actingAs($this->crew)
             ->getJson(route('reservations.availability', ['starts_at' => '2026-12-12 08:00', 'ends_at' => '2026-12-12 18:00']))
             ->json('vehicles'))->keyBy('plate');
-        $this->assertFalse($vehicles['VD 100']['available']);
-        $this->assertSame('Dotation incomplète : CAM-VAN en maintenance.', $vehicles['VD 100']['reason']);
+        $this->assertTrue($vehicles['VD 100']['available']);
+        $this->assertNull($vehicles['VD 100']['reason']);
+        $this->assertSame("Dotation incomplète : CAM-VAN {$this->fitted->name} en maintenance — le véhicule partira sans.", $vehicles['VD 100']['warning']);
     }
 
     public function test_booking_the_van_books_its_whole_loadout_and_links_the_reservation(): void
@@ -376,7 +378,8 @@ class VehicleReservationTest extends TestCase
         $this->assertFalse($direct['available']);
         $this->assertSame('Fait partie de la dotation du véhicule VD 100 — réservez le véhicule.', $direct['unavailable_reason']);
 
-        $this->fitted->update(['lifecycle_status' => 'maintenance']);
+        // A fitted item still out with another crew keeps the whole van at the depot.
+        $this->fitted->update(['custody_status' => 'checked_out']);
         $snapshot = $cart->snapshot($this->station, ['station_id' => $this->station->id, 'equipment_item_ids' => [], 'kit_ids' => [$this->van->kit_id]], $endsAt);
 
         $this->assertSame(0, $snapshot['available_count']);
@@ -388,7 +391,8 @@ class VehicleReservationTest extends TestCase
     public function test_an_incomplete_van_is_left_out_of_a_qr_checkout(): void
     {
         $loose = EquipmentItem::factory()->for($this->station)->create(['current_location_id' => $this->garage->id]);
-        $this->fitted->update(['lifecycle_status' => 'maintenance']);
+        // Still out with another crew (a fitted item in maintenance would only be left at the depot).
+        $this->fitted->update(['custody_status' => 'checked_out']);
         $cart = ['station_id' => $this->station->id, 'equipment_item_ids' => [$loose->id], 'kit_ids' => [$this->van->kit_id]];
         $endsAt = now($this->station->timezone)->addDay()->format('Y-m-d H:i:s');
         $snapshot = app(CheckoutCart::class)->snapshot($this->station, $cart, Carbon::parse($endsAt, $this->station->timezone)->utc());

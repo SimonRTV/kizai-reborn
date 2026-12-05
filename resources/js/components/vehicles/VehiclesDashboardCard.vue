@@ -93,6 +93,17 @@ function nextLine(vehicle: DashboardVehicle): string | null {
                             {{ vehicle.next_maintenance.name }} ·
                             {{ maintenanceDueLabel(vehicle.next_maintenance) }}
                         </span>
+                        <span
+                            v-if="vehicle.left_out_fitted_items.length"
+                            class="text-kizai-mustard truncate text-xs"
+                        >
+                            Dotation incomplète :
+                            {{
+                                vehicle.left_out_fitted_items
+                                    .map((item) => item.asset_tag)
+                                    .join(', ')
+                            }}
+                        </span>
                     </span>
                     <StatusBadge :status="vehicle.status" />
                 </Link>

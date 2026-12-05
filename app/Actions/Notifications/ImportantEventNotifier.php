@@ -10,6 +10,7 @@ use App\Models\MaintenancePlan;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
+use App\Models\Vehicle;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
 
@@ -24,7 +25,10 @@ class ImportantEventNotifier
 {
     public function __construct(private SendNotification $sendNotification) {}
 
-    public function reservationNeedsApproval(Reservation $reservation, User $actor): void
+    /**
+     * @param  string|null  $loadoutNote  What the van leaves without (« Le véhicule … part sans : … »), appended to the message.
+     */
+    public function reservationNeedsApproval(Reservation $reservation, User $actor, ?string $loadoutNote = null): void
     {
         $reservation->loadMissing('station');
 
@@ -33,13 +37,16 @@ class ImportantEventNotifier
             'reservations',
             $reservation->station,
             'Réservation à approuver',
-            "{$actor->name} demande « {$reservation->title} ».",
+            $this->withLoadoutNote("{$actor->name} demande « {$reservation->title} ».", $loadoutNote),
             route('reservations.show', $reservation->id, absolute: false),
             ['kind' => 'reservation_approval_requested', 'reservation_id' => $reservation->id],
         );
     }
 
-    public function reservationStatusChanged(Reservation $reservation, User $actor): void
+    /**
+     * @param  string|null  $loadoutNote  What the van leaves without (« Le véhicule … part sans : … »), appended to the message.
+     */
+    public function reservationStatusChanged(Reservation $reservation, User $actor, ?string $loadoutNote = null): void
     {
         $reservation->loadMissing(['station', 'requestedBy', 'responsibleUser']);
 
@@ -55,7 +62,7 @@ class ImportantEventNotifier
             'reservations',
             $reservation->station,
             $title,
-            $message,
+            $this->withLoadoutNote($message, $loadoutNote),
             route('reservations.show', $reservation->id, absolute: false),
             [
                 'kind' => 'reservation_status_changed',
@@ -66,7 +73,9 @@ class ImportantEventNotifier
     }
 
     /**
-     * Tell the crew of an upcoming reservation that one of its items has just been taken out of service.
+     * Tell the crew of an upcoming reservation that one of its items has just been taken out of service. A fitted
+     * item booked with its van does not hold the van back (VehicleLoadoutAvailability): the crew is told the van
+     * leaves without it rather than asked to change the booking.
      */
     public function reservationEquipmentUnavailable(Reservation $reservation, EquipmentItem $equipmentItem, User $actor, ?CarbonInterface $expectedBackOn = null): void
     {
@@ -75,13 +84,24 @@ class ImportantEventNotifier
         $expectedBack = $expectedBackOn === null
             ? ''
             : " Retour prévu le {$expectedBackOn->format('d.m.Y')}.";
+        $van = Vehicle::query()
+            ->where('station_id', $reservation->station_id)
+            ->where('equipment_item_id', '!=', $equipmentItem->id)
+            ->whereIn('kit_id', $reservation->items()
+                ->where('equipment_item_id', $equipmentItem->id)
+                ->whereNotNull('source_kit_id')
+                ->select('source_kit_id'))
+            ->first(['id', 'plate']);
+        $advice = $van === null
+            ? 'Adaptez la réservation ou contactez un responsable.'
+            : "Le véhicule {$van->plate} partira sans.";
 
         $this->send(
             $this->participants($reservation->station, [$reservation->requestedBy, $reservation->responsibleUser], $actor),
             'reservations',
             $reservation->station,
             'Matériel réservé indisponible',
-            "{$equipmentItem->asset_tag} · {$equipmentItem->name}, réservé pour « {$reservation->title} », est parti en maintenance.{$expectedBack} Adaptez la réservation ou contactez un responsable.",
+            "{$equipmentItem->asset_tag} · {$equipmentItem->name}, réservé pour « {$reservation->title} », est parti en maintenance.{$expectedBack} {$advice}",
             route('reservations.show', $reservation->id, absolute: false),
             [
                 'kind' => 'reservation_equipment_unavailable',
@@ -284,6 +304,11 @@ class ImportantEventNotifier
                 ['station_id' => $station->id, ...$context],
             );
         }
+    }
+
+    private function withLoadoutNote(string $message, ?string $loadoutNote): string
+    {
+        return $loadoutNote === null || $loadoutNote === '' ? $message : "{$message} {$loadoutNote}";
     }
 
     /**

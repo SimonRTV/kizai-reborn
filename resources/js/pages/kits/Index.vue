@@ -32,6 +32,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { leftOutFittedItemLabel } from '@/components/vehicles/vehicleLabels';
 import { useInstantItemSearch } from '@/composables/useInstantItemSearch';
 import type { Kit, NamedOption } from '@/types';
 
@@ -127,12 +128,17 @@ const selectedSourceCount = computed(
 
 /**
  * A kit can go to the cart when one of its members can leave; an indivisible kit (a van's fitted
- * loadout, a flight case) only leaves complete, so every member must be available.
+ * loadout, a flight case) only leaves complete, so every member must be available. A van's fitted item
+ * left at the depot (`left_out_fitted_items`, computed by the server) does not keep the van back.
  */
 function isKitAvailable(kit: Kit): boolean {
+    const leftOutIds = new Set(
+        (kit.left_out_fitted_items ?? []).map((item) => item.equipment_item_id),
+    );
     const isMemberAvailable = (item: Kit['equipment_items'][number]) =>
-        item.lifecycle_status === 'active' &&
-        item.custody_status === 'available';
+        leftOutIds.has(item.id) ||
+        (item.lifecycle_status === 'active' &&
+            item.custody_status === 'available');
 
     return kit.is_indivisible || kit.vehicle
         ? kit.equipment_items.length > 0 &&
@@ -369,6 +375,27 @@ function archive(kit: Kit): void {
                             </Link>
                         </li>
                     </ul>
+                    <p
+                        v-if="
+                            !kit.archived_at &&
+                            kit.left_out_fitted_items?.length
+                        "
+                        class="text-kizai-mustard mt-4 flex items-start gap-2 px-5 text-sm"
+                    >
+                        <CircleAlert
+                            class="mt-0.5 size-4 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <span class="min-w-0 wrap-anywhere">
+                            Dotation incomplète :
+                            {{
+                                kit.left_out_fitted_items
+                                    .map(leftOutFittedItemLabel)
+                                    .join(', ')
+                            }}
+                            — le véhicule partira sans.
+                        </span>
+                    </p>
                     <p
                         v-if="kit.archived_at && kit.vehicle"
                         class="text-muted-foreground mt-4 px-5 text-sm"

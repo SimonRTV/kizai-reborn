@@ -7,6 +7,7 @@ use App\Enums\EquipmentCustodyStatus;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Models\Kit;
 use App\Models\MaintenancePlan;
 use App\Models\Production;
 use App\Models\Reservation;
@@ -25,9 +26,15 @@ use Illuminate\Database\Eloquent\Collection;
  * Status, in order of precedence: the chassis lifecycle (maintenance, missing, retired), its custody
  * (checked out, pending inspection), a reservation whose period is running ("reserved"), else available.
  * Reservation titles and people are masked as "Réservé" for members they do not concern.
+ * `left_out_fitted_items` lists the fitted items the van would leave without now (VehicleLoadoutAvailability):
+ * they do not change its status, an available van is shown « Disponible · dotation incomplète ».
+ *
+ * @phpstan-import-type LeftOutFittedItem from VehicleLoadoutAvailability
  */
 class VehicleBoard
 {
+    public function __construct(private VehicleLoadoutAvailability $loadouts) {}
+
     /** @var list<ReservationStatus> */
     private const BLOCKING_STATUSES = [ReservationStatus::Requested, ReservationStatus::Approved, ReservationStatus::CheckedOut, ReservationStatus::ReturnPending];
 
@@ -36,7 +43,7 @@ class VehicleBoard
 
     /**
      * @param  Collection<int, Vehicle>  $vehicles  With `equipmentItem` loaded.
-     * @return array<string, array{status: string, current_reservation: array<string, mixed>|null, next_reservation: array<string, mixed>|null, next_maintenance: array{id: int, name: string, next_due_on: string|null, next_due_km: int|null}|null}>
+     * @return array<string, array{status: string, left_out_fitted_items: list<LeftOutFittedItem>, current_reservation: array<string, mixed>|null, next_reservation: array<string, mixed>|null, next_maintenance: array{id: int, name: string, next_due_on: string|null, next_due_km: int|null}|null}>
      */
     public function handle(Station $station, Collection $vehicles, User $viewer): array
     {
@@ -45,6 +52,8 @@ class VehicleBoard
         }
 
         $canManage = $viewer->managesStation($station);
+        $vehicles->loadMissing(['kit.equipmentItems', 'kit.vehicle:id,kit_id,equipment_item_id,plate']);
+        $leftOutByKit = $this->loadouts->blockedNowByKit($station, $vehicles->pluck('kit')->filter(fn (?Kit $kit): bool => $kit !== null && $kit->archived_at === null));
         $chassisIds = $vehicles->pluck('equipment_item_id')->all();
         $reservations = $this->openReservations($station, $chassisIds);
         $plans = $this->maintenancePlans($station, $vehicles);
@@ -69,6 +78,7 @@ class VehicleBoard
                     $current !== null => 'reserved',
                     default => 'available',
                 },
+                'left_out_fitted_items' => $vehicle->kit_id === null ? [] : ($leftOutByKit[$vehicle->kit_id] ?? []),
                 'current_reservation' => $current === null ? null : $this->summary($current, $viewer, $canManage),
                 'next_reservation' => $next === null ? null : $this->summary($next, $viewer, $canManage),
                 'next_maintenance' => $plan === null ? null : [

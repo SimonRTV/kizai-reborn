@@ -7,6 +7,7 @@ use App\Actions\Equipment\QrCodeGenerator;
 use App\Actions\Kits\ArchiveKit;
 use App\Actions\Kits\RestoreKit;
 use App\Actions\Kits\SaveKit;
+use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
@@ -19,6 +20,7 @@ use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -29,7 +31,7 @@ use Laravel\Head\Facades\Head;
 
 class KitController extends Controller
 {
-    public function index(IndexKitRequest $request, CheckoutCart $checkoutCart): Response
+    public function index(IndexKitRequest $request, CheckoutCart $checkoutCart, VehicleLoadoutAvailability $loadouts): Response
     {
         $station = $this->currentStation($request);
         $filters = $request->filters();
@@ -38,7 +40,7 @@ class KitController extends Controller
         Head::title('Kits');
 
         return Inertia::render('kits/Index', [
-            'kits' => $station->kits()
+            'kits' => $this->withLoadoutGaps($station, $loadouts, $station->kits()
                 ->when($filters['archived'], fn (Builder $query) => $query->whereNotNull('archived_at'), fn (Builder $query) => $query->whereNull('archived_at'))
                 ->when($filters['search'] !== null, function (Builder $query) use ($filters): void {
                     $pattern = '%'.$filters['search'].'%';
@@ -51,9 +53,9 @@ class KitController extends Controller
                                 ->where('equipment_items.asset_tag', 'like', $pattern)
                                 ->orWhere('equipment_items.name', 'like', $pattern))));
                 })
-                ->with(['homeLocation:id,name', 'equipmentItems.category:id,name', 'equipmentItems.attachments', 'attachments', 'vehicle:id,kit_id,plate'])
+                ->with(['homeLocation:id,name', 'equipmentItems.category:id,name', 'equipmentItems.attachments', 'attachments', 'vehicle:id,kit_id,equipment_item_id,plate'])
                 ->orderBy('name')
-                ->get(),
+                ->get()),
             'filters' => $filters,
             'archivedCount' => $station->kits()->whereNotNull('archived_at')->count(),
             ...$this->formOptions($station, $canManage),
@@ -72,7 +74,7 @@ class KitController extends Controller
         return $this->withSuccessToast(back(), 'Kit créé.');
     }
 
-    public function show(Request $request, Kit $kit, QrCodeGenerator $qrCodes, CheckoutCart $checkoutCart): Response
+    public function show(Request $request, Kit $kit, QrCodeGenerator $qrCodes, CheckoutCart $checkoutCart, VehicleLoadoutAvailability $loadouts): Response
     {
         $station = $this->currentStation($request);
         abort_unless($kit->station_id === $station->id, 404);
@@ -84,11 +86,12 @@ class KitController extends Controller
         $kit->load([
             'homeLocation:id,name',
             'attachments',
-            'vehicle:id,kit_id,plate',
+            'vehicle:id,kit_id,equipment_item_id,plate',
             'equipmentItems' => fn ($query) => $query
                 ->with(['category:id,name', 'currentLocation:id,name', 'attachments'])
                 ->orderBy('asset_tag'),
         ]);
+        $this->withLoadoutGaps($station, $loadouts, new EloquentCollection([$kit]));
 
         Head::title($kit->name);
 
@@ -253,5 +256,23 @@ class KitController extends Controller
                 ];
             })
             ->all());
+    }
+
+    /**
+     * Give each van loadout kit in service the fitted items it would leave without now
+     * (`left_out_fitted_items`): they stay at the depot and do not keep the van from leaving.
+     *
+     * @param  EloquentCollection<int, Kit>  $kits  With `equipmentItems` and `vehicle` loaded.
+     * @return EloquentCollection<int, Kit>
+     */
+    private function withLoadoutGaps(Station $station, VehicleLoadoutAvailability $loadouts, EloquentCollection $kits): EloquentCollection
+    {
+        $leftOutByKit = $loadouts->blockedNowByKit($station, $kits->whereNull('archived_at'));
+
+        return $kits->each(function (Kit $kit) use ($leftOutByKit): void {
+            if ($kit->vehicle !== null) {
+                $kit->setAttribute('left_out_fitted_items', $leftOutByKit[$kit->id] ?? []);
+            }
+        });
     }
 }

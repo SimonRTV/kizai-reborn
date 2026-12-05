@@ -17,6 +17,7 @@ final readonly class PlanningResource
      * @param  PlanningRow  $row
      * @param  Collection<int, EquipmentItem>  $equipment
      * @param  bool  $prefixMaintenance  whether maintenance bars name the equipment (rows made of several items)
+     * @param  string|null  $chassisId  on a van row, its chassis: the maintenance of any other (fitted) item does not keep the van at the depot
      */
     public function __construct(
         public array $row,
@@ -24,5 +25,6 @@ final readonly class PlanningResource
         public bool $prefixMaintenance = false,
         public ?string $vehicleId = null,
         public ?string $productionId = null,
+        public ?string $chassisId = null,
     ) {}
 }

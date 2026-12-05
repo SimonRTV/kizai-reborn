@@ -44,6 +44,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
+import { leftOutReasonLabel } from '@/components/vehicles/vehicleLabels';
 import type { LocationOption, ReservationDetail } from '@/types';
 
 const props = defineProps<{
@@ -132,6 +133,20 @@ const totalReplacementValue = computed(() =>
         : null,
 );
 const conflicts = computed(() => props.reservation.potential_conflicts ?? []);
+/** Fitted items the van(s) leave without; only their tag, name, a generic reason and the expected return. */
+const leftOutFittedItems = computed(
+    () => props.reservation.left_out_fitted_items ?? [],
+);
+/** Once handed over, the warning tells what the van left without. */
+const vanHasLeft = computed(() =>
+    ['checked_out', 'return_pending', 'completed'].includes(
+        props.reservation.status,
+    ),
+);
+/** Fitted items left out of the booking that could travel again: saving or approving the reservation books them. */
+const fittedItemsAvailableAgain = computed(
+    () => props.reservation.fitted_items_available_again ?? [],
+);
 const hasClosingReason = computed(
     () =>
         Boolean(props.reservation.rejection_reason) ||
@@ -360,6 +375,87 @@ function formatDate(value: string): string {
                             'Véhicule'
                         }}
                         · {{ reservation.vehicle.plate }}
+                    </p>
+                </div>
+            </section>
+
+            <section
+                v-if="leftOutFittedItems.length"
+                class="border-kizai-mustard/50 bg-kizai-pale-mustard/15 flex items-start gap-3 rounded-xl border p-5"
+                role="status"
+                aria-labelledby="left-out-title"
+            >
+                <AlertTriangle
+                    class="text-kizai-mustard mt-0.5 size-5 shrink-0"
+                    aria-hidden="true"
+                />
+                <div class="min-w-0">
+                    <h2 id="left-out-title" class="font-semibold">
+                        {{
+                            vanHasLeft
+                                ? 'Le véhicule est parti sans :'
+                                : 'Le véhicule part sans :'
+                        }}
+                    </h2>
+                    <ul class="mt-2 grid gap-1 text-sm">
+                        <li
+                            v-for="item in leftOutFittedItems"
+                            :key="item.equipment_item_id"
+                            class="wrap-anywhere"
+                        >
+                            <span class="text-primary font-mono text-xs">{{
+                                item.asset_tag
+                            }}</span>
+                            · {{ item.name }} — {{ leftOutReasonLabel(item)
+                            }}<template v-if="item.vehicle_plate">
+                                · {{ item.vehicle_plate }}</template
+                            >
+                        </li>
+                    </ul>
+                    <p class="text-muted-foreground mt-2 text-xs">
+                        {{
+                            vanHasLeft
+                                ? 'Ces équipements installés étaient indisponibles : ils sont restés au dépôt.'
+                                : 'Ces équipements installés sont indisponibles : ils restent au dépôt et le véhicule part sans eux.'
+                        }}
+                    </p>
+                </div>
+            </section>
+
+            <section
+                v-if="fittedItemsAvailableAgain.length"
+                class="border-kizai-jade/40 bg-kizai-soft-jade/15 flex items-start gap-3 rounded-xl border p-5"
+                role="status"
+                aria-labelledby="available-again-title"
+            >
+                <AlertTriangle
+                    class="text-kizai-jade mt-0.5 size-5 shrink-0"
+                    aria-hidden="true"
+                />
+                <div class="min-w-0">
+                    <h2 id="available-again-title" class="font-semibold">
+                        De nouveau disponible pour le véhicule :
+                    </h2>
+                    <ul class="mt-2 grid gap-1 text-sm">
+                        <li
+                            v-for="item in fittedItemsAvailableAgain"
+                            :key="item.equipment_item_id"
+                            class="wrap-anywhere"
+                        >
+                            <span class="text-primary font-mono text-xs">{{
+                                item.asset_tag
+                            }}</span>
+                            · {{ item.name
+                            }}<template v-if="item.vehicle_plate">
+                                · {{ item.vehicle_plate }}</template
+                            >
+                        </li>
+                    </ul>
+                    <p class="text-muted-foreground mt-2 text-xs">
+                        Laissés hors de la réservation lors de son
+                        enregistrement, ils peuvent de nouveau partir :
+                        l’approbation ou une nouvelle modification de la
+                        réservation les ajoute au véhicule avant la remise.
                     </p>
                 </div>
             </section>

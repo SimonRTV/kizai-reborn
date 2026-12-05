@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 class EquipmentScanResolver
 {
     /**
-     * @return array{type: 'equipment'|'kit', label: string, equipment: Collection<int, EquipmentItem>}
+     * @return array{type: 'equipment'|'kit', label: string, equipment: Collection<int, EquipmentItem>, kit: Kit|null}
      */
     public function resolve(Station $station, string $rawCode): array
     {
@@ -67,7 +67,7 @@ class EquipmentScanResolver
         return $this->kitResult($kit, $code);
     }
 
-    /** @return array{type: 'equipment', label: string, equipment: Collection<int, EquipmentItem>} */
+    /** @return array{type: 'equipment', label: string, equipment: Collection<int, EquipmentItem>, kit: null} */
     private function equipmentResult(?EquipmentItem $equipment, string $code): array
     {
         if ($equipment === null) {
@@ -78,10 +78,11 @@ class EquipmentScanResolver
             'type' => 'equipment',
             'label' => "{$equipment->asset_tag} · {$equipment->name}",
             'equipment' => collect([$equipment]),
+            'kit' => null,
         ];
     }
 
-    /** @return array{type: 'kit', label: string, equipment: Collection<int, EquipmentItem>} */
+    /** @return array{type: 'kit', label: string, equipment: Collection<int, EquipmentItem>, kit: Kit} */
     private function kitResult(?Kit $kit, string $code): array
     {
         if ($kit === null) {
@@ -92,6 +93,7 @@ class EquipmentScanResolver
             'type' => 'kit',
             'label' => "{$kit->asset_tag} · {$kit->name}",
             'equipment' => $kit->equipmentItems,
+            'kit' => $kit,
         ];
     }
 

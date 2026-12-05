@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 
-const props = defineProps<{ status?: string; value?: string }>();
+/** `label` overrides the default label of the status (the colour still follows the status). */
+const props = defineProps<{
+    status?: string;
+    value?: string;
+    label?: string;
+}>();
 const status = computed(() => props.status ?? props.value ?? 'unknown');
 
 const labels: Record<string, string> = {
@@ -81,7 +86,9 @@ const labels: Record<string, string> = {
     'inventory_audit.cancelled': 'Inventaire annulé',
 };
 
-const label = computed(() => labels[status.value] ?? status.value);
+const label = computed(
+    () => props.label ?? labels[status.value] ?? status.value,
+);
 
 const classes = computed(() => {
     if (

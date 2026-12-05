@@ -360,6 +360,22 @@ class PlanningTimelineTest extends TestCase
         $this->assertSame([], $this->timeline($station, $manager, ['group' => 'vehicle', 'search' => 'GE 999'])['rows']->items());
     }
 
+    public function test_a_fitted_item_in_maintenance_does_not_keep_the_van_row_at_the_depot(): void
+    {
+        $station = $this->createStation();
+        $manager = $this->createStationMember($station, 'manager');
+        $vehicle = Vehicle::factory()->for($station)->withLoadout(1)->create(['plate' => 'VD 100 002']);
+        $vehicle->load('kit.equipmentItems');
+        $fitted = $vehicle->kit->equipmentItems->firstWhere('id', '!=', $vehicle->equipment_item_id);
+        $fitted->update(['lifecycle_status' => 'maintenance']);
+        EquipmentIssue::factory()->for($station)->create(['equipment_item_id' => $fitted->id, 'expected_back_on' => '2026-10-24']);
+
+        $bar = collect($this->timeline($station, $manager, ['group' => 'vehicle'])['bars'])->sole();
+
+        $this->assertSame('maintenance', $bar['kind']);
+        $this->assertSame("{$fitted->asset_tag} · En maintenance · retour prévu le 24.10.2026 — le véhicule part sans", $bar['title']);
+    }
+
     public function test_production_rows_show_their_dates_and_reservations(): void
     {
         $station = $this->createStation();

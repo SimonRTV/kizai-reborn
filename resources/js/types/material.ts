@@ -159,6 +159,21 @@ export type EquipmentItemReference = Pick<
     'id' | 'asset_tag' | 'name'
 >;
 
+/**
+ * A fitted item a van leaves without (`VehicleLoadoutAvailability`): only safe details, never the issue itself.
+ */
+export type LeftOutFittedItem = {
+    equipment_item_id: string;
+    asset_tag: string;
+    name: string;
+    reason: 'maintenance' | 'missing' | 'retired' | 'pending_inspection';
+    /** « en maintenance », « manquant », « hors service », « en attente d’inspection » */
+    reason_label: string;
+    /** `YYYY-MM-DD` */
+    expected_back_on: string | null;
+    vehicle_plate: string | null;
+};
+
 export type Kit = {
     id: string;
     asset_tag: string;
@@ -172,6 +187,8 @@ export type Kit = {
     home_location?: NamedOption | null;
     equipment_items: EquipmentItem[];
     vehicle?: VehicleReference | null;
+    /** Set on a van's loadout: the fitted items it would leave without now (they do not keep it at the depot). */
+    left_out_fitted_items?: LeftOutFittedItem[];
 };
 
 export type KitSummary = Pick<
@@ -215,6 +232,10 @@ export type ReservationItem = {
     equipment_item: EquipmentItem;
     /** Why a released line was not handed over (set when the status is `not_issued`). */
     not_issued_reason?: string | null;
+    /** Set on the reservation page for a van's fitted line that stays at the depot when the van leaves now. */
+    left_behind_reason?: string | null;
+    /** Short reason of `left_behind_reason`: « en maintenance (retour prévu le 12.12.2026) ». */
+    left_behind_label?: string | null;
     prepared_at?: string | null;
     prepared_by?: UserReference | null;
     /** `is_indivisible` is sent on the reservation page: such a kit is handed over whole. */
@@ -249,6 +270,13 @@ export type Reservation = {
     rejection_reason?: string | null;
     cancellation_reason?: string | null;
     approval_conflicts?: ReservationConflictSummary[];
+    /** What the van(s) of the reservation leave (or left) without (reservation page). */
+    left_out_fitted_items?: LeftOutFittedItem[];
+    /** Fitted items left out of the booking that could travel again: saving or approving the reservation books them. */
+    fitted_items_available_again?: Pick<
+        LeftOutFittedItem,
+        'equipment_item_id' | 'asset_tag' | 'name' | 'vehicle_plate'
+    >[];
     potential_conflicts?: ReservationConflictSummary[];
     /** False for other people's reservations in a member's read-only station calendar (title « Réservé »). */
     can_view_details?: boolean;
@@ -456,6 +484,9 @@ export type VehicleAvailability = {
     equipment_count: number;
     available: boolean;
     reason: string | null;
+    /** « Dotation incomplète : … — le véhicule partira sans. » when an available van leaves fitted items behind. */
+    warning: string | null;
+    left_out_fitted_items: LeftOutFittedItem[];
     /** Another reservation of the chosen production already holds the van for an overlapping period. */
     booked_by_production: boolean;
 };

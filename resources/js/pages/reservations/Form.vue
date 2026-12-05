@@ -639,7 +639,9 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                             <p class="text-muted-foreground mt-1 text-sm">
                                 Réserver un véhicule réserve aussi toute sa
                                 dotation fixe : l’équipement installé ne se
-                                réserve pas séparément.
+                                réserve pas séparément. Un équipement installé
+                                indisponible (maintenance, manquant…) n’empêche
+                                pas le départ : le véhicule part sans lui.
                             </p>
                         </div>
 
@@ -693,6 +695,15 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                         v-if="vehicle.reason"
                                         class="text-kizai-terracotta text-xs"
                                         >{{ vehicle.reason }}</span
+                                    >
+                                    <span
+                                        v-else-if="vehicle.warning"
+                                        class="text-kizai-mustard flex items-start gap-1 text-xs"
+                                    >
+                                        <AlertTriangle
+                                            class="mt-0.5 size-3 shrink-0"
+                                            aria-hidden="true"
+                                        />{{ vehicle.warning }}</span
                                     >
                                 </span>
                                 <Check

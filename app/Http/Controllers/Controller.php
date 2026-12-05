@@ -21,6 +21,21 @@ abstract class Controller
     }
 
     /**
+     * Flash a success toast, or a warning toast when the booked van(s) leave without some fitted items
+     * (`$loadoutNote`, see VehicleLoadoutAvailability::note).
+     */
+    protected function withReservationToast(RedirectResponse $response, string $message, ?string $loadoutNote): RedirectResponse
+    {
+        if ($loadoutNote === null) {
+            return $this->withSuccessToast($response, $message);
+        }
+
+        Inertia::flash('toast', ['type' => 'warning', 'message' => "{$message} {$loadoutNote}"]);
+
+        return $response;
+    }
+
+    /**
      * The authenticated user's active station; 403 unless the user is still a member.
      */
     protected function currentStation(Request $request): Station

@@ -2,6 +2,7 @@
 import { Form, Link, router, useHttp } from '@inertiajs/vue3';
 import {
     AlertCircle,
+    AlertTriangle,
     Boxes,
     Camera,
     CheckCircle2,
@@ -68,6 +69,8 @@ type CheckoutItem = {
     source_kit: { id: string; asset_tag: string; name: string } | null;
     available: boolean;
     unavailable_reason: string | null;
+    /** A van's fitted item that stays at the depot: the van leaves without it. */
+    left_out: boolean;
 };
 
 type LookupResult = {
@@ -470,6 +473,11 @@ onBeforeUnmount(() => {
                         class="text-kizai-jade mt-1 size-5 shrink-0"
                         aria-hidden="true"
                     />
+                    <AlertTriangle
+                        v-else-if="item.left_out"
+                        class="text-kizai-mustard mt-1 size-5 shrink-0"
+                        aria-hidden="true"
+                    />
                     <AlertCircle
                         v-else
                         class="text-kizai-terracotta mt-1 size-5 shrink-0"
@@ -505,7 +513,12 @@ onBeforeUnmount(() => {
                         </div>
                         <p
                             v-if="item.unavailable_reason"
-                            class="text-kizai-terracotta mt-2 text-sm font-medium"
+                            class="mt-2 text-sm font-medium"
+                            :class="
+                                item.left_out
+                                    ? 'text-kizai-mustard'
+                                    : 'text-kizai-terracotta'
+                            "
                         >
                             {{ item.unavailable_reason }}
                         </p>

@@ -24,6 +24,7 @@ import StatusBadge from '@/components/material/StatusBadge.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { leftOutFittedItemLabel } from '@/components/vehicles/vehicleLabels';
 import type { Kit, NamedOption, ReservationStatus } from '@/types';
 
 type KitReservation = {
@@ -83,11 +84,19 @@ const availableCount = computed(
                 item.custody_status === 'available',
         ).length,
 );
-/** An indivisible kit (a van's fitted loadout, a flight case) only leaves complete. */
+/** A van's fitted items left at the depot now (server rule): they do not keep the van back. */
+const leftOutFittedItems = computed(
+    () => props.kit.left_out_fitted_items ?? [],
+);
+/**
+ * An indivisible kit (a van's fitted loadout, a flight case) only leaves complete, except for
+ * the van's fitted items left at the depot.
+ */
 const isCartable = computed(() =>
     props.kit.is_indivisible || props.kit.vehicle
         ? props.kit.equipment_items.length > 0 &&
-          availableCount.value === props.kit.equipment_items.length
+          availableCount.value + leftOutFittedItems.value.length ===
+              props.kit.equipment_items.length
         : availableCount.value > 0,
 );
 const periodFormatter = new Intl.DateTimeFormat('fr-CH', {
@@ -238,6 +247,19 @@ function restore(): void {
                                 Dotation fixe du véhicule
                                 {{ kit.vehicle.plate }}
                             </span>
+                        </p>
+                        <p
+                            v-if="leftOutFittedItems.length"
+                            class="text-kizai-mustard mt-2 text-sm wrap-anywhere"
+                            role="status"
+                        >
+                            Dotation incomplète :
+                            {{
+                                leftOutFittedItems
+                                    .map(leftOutFittedItemLabel)
+                                    .join(', ')
+                            }}
+                            — le véhicule partira sans.
                         </p>
                     </template>
                 </div>

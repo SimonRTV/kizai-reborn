@@ -5,6 +5,7 @@ namespace App\Actions\Checkouts;
 use App\Actions\ConditionReports\ConditionReportService;
 use App\Actions\Ledger\RecordLedgerEntry;
 use App\Actions\Reservations\ReservationConflictService;
+use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Actions\Vehicles\VehicleOdometer;
 use App\Enums\ConditionReportPhase;
 use App\Enums\EquipmentCondition;
@@ -29,6 +30,8 @@ use Illuminate\Validation\ValidationException;
  * can take gear another approved booking needs in the meantime.
  * A conflict a manager knowingly overrode is accepted whichever reservation of the pair carries the override.
  * Lines declared unusable or missing are not issued and are ledgered apart from the checkout itself.
+ * A fitted item of a van that cannot leave now (VehicleLoadoutAvailability::linesLeftBehindAtHandover) does not
+ * hold the van back: when the van leaves, its line is recorded as not issued with the reason, without a report.
  */
 class CheckoutReservation
 {
@@ -38,6 +41,7 @@ class CheckoutReservation
         private ReservationConflictService $conflicts,
         private VehicleOdometer $odometer,
         private EnsureIndivisibleKitsMoveWhole $wholeKits,
+        private VehicleLoadoutAvailability $loadouts,
     ) {}
 
     /**
@@ -54,7 +58,8 @@ class CheckoutReservation
 
             $reservation->load(['station', 'items.equipmentItem']);
             $inputById = collect($data['items'])->keyBy(fn (array $item) => (int) $item['reservation_item_id']);
-            $this->wholeKits->handle($reservation, $inputById->keys()->all(), EnsureIndivisibleKitsMoveWhole::HANDOVER);
+            $leftBehind = $this->loadouts->linesLeftBehindAtHandover($reservation, $inputById->keys()->all());
+            $this->wholeKits->handle($reservation, [...$inputById->keys()->all(), ...array_keys($leftBehind)], EnsureIndivisibleKitsMoveWhole::HANDOVER);
             $now = now();
             $custodyStartsAt = $reservation->starts_at->min($now);
             $custodyEndsAt = $reservation->ends_at->max($now);
@@ -65,7 +70,25 @@ class CheckoutReservation
             foreach ($reservation->items as $reservationItem) {
                 $input = $inputById->get($reservationItem->id);
 
-                if ($input === null || $reservationItem->status !== ReservationItemStatus::Reserved) {
+                if ($reservationItem->status !== ReservationItemStatus::Reserved) {
+                    continue;
+                }
+
+                if (isset($leftBehind[$reservationItem->id])) {
+                    $reason = $this->loadouts->notIssuedReason($leftBehind[$reservationItem->id]);
+                    $equipment = $reservationItem->equipmentItem;
+                    $reservationItem->update(['status' => ReservationItemStatus::NotIssued, 'not_issued_reason' => $reason]);
+                    $notIssuedReasons[$equipment->id] = $reason;
+                    $notIssuedItems[] = [
+                        'equipment_item_id' => $equipment->id,
+                        'before' => $this->equipmentState($equipment),
+                        'after' => $this->equipmentState($equipment),
+                    ];
+
+                    continue;
+                }
+
+                if ($input === null) {
                     continue;
                 }
 
@@ -171,7 +194,11 @@ class CheckoutReservation
                     LedgerEventType::EquipmentUpdated,
                     "Matériel non remis pour {$reservation->title}",
                     $notIssuedItems,
-                    ['reservation_id' => $reservation->id, 'payload' => ['not_issued' => true, 'reasons' => $notIssuedReasons]],
+                    ['reservation_id' => $reservation->id, 'payload' => [
+                        'not_issued' => true,
+                        'reasons' => $notIssuedReasons,
+                        ...($leftBehind !== [] ? [VehicleLoadoutAvailability::PAYLOAD_KEY => array_values($leftBehind)] : []),
+                    ]],
                 );
             }
 

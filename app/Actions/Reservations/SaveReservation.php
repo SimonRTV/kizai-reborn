@@ -5,6 +5,7 @@ namespace App\Actions\Reservations;
 use App\Actions\Ledger\RecordLedgerEntry;
 use App\Actions\Notifications\ImportantEventNotifier;
 use App\Actions\Productions\SelectableProductions;
+use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\LedgerEventType;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
@@ -34,9 +35,14 @@ use Illuminate\Validation\ValidationException;
  * production archived or cancelled since, but a draft linked to one cannot be submitted.
  *
  * Members of an indivisible kit (a van's fitted loadout, a flight-cased kit) only come through their kit:
- * picked on their own, or left out of their kit, they are refused. A reservation may say which van the
- * equipment travels in (`vehicle_id`, a van of the station in service); booking a van's loadout kit sets it
+ * picked on their own, or left out of their kit, they are refused. A van's loadout is the one exception: its
+ * fitted items blocked for the period (VehicleLoadoutAvailability) are left out of the booking instead of refusing
+ * it, and recorded in the ledger payload (`left_out_fitted_items`). The van's kit lines are derived again at each
+ * save, so a left-out item available again comes back, and a booked one blocked since is dropped.
+ * A reservation may say which van the equipment travels in (`vehicle_id`, a van of the station in service); booking a van's loadout kit sets it
  * when no other van was chosen. The van is recorded in the ledger payload (`vehicle_id`).
+ *
+ * @phpstan-import-type LeftOutFittedItem from VehicleLoadoutAvailability
  */
 class SaveReservation
 {
@@ -48,6 +54,7 @@ class SaveReservation
         private ImportantEventNotifier $notifier,
         private SelectableProductions $productions,
         private IndivisibleKitMembership $memberships,
+        private VehicleLoadoutAvailability $loadouts,
     ) {}
 
     /**
@@ -80,14 +87,16 @@ class SaveReservation
             }
 
             $equipment = $this->equipmentSelection($station, $data, $reservation);
+            $startsAt = Carbon::parse($data['starts_at'], $station->timezone)->utc();
+            $endsAt = Carbon::parse($data['ends_at'], $station->timezone)->utc();
+            $leftOutFittedItems = $this->leftOutFittedItems($station, $equipment, $startsAt, $endsAt, $reservation?->id);
+            $equipment = array_diff_key($equipment, array_flip(array_column($leftOutFittedItems, 'equipment_item_id')));
             $equipmentIds = array_map(strval(...), array_keys($equipment));
 
             if ($equipmentIds === []) {
                 throw ValidationException::withMessages(['equipment_item_ids' => 'Sélectionnez au moins un matériel ou un kit.']);
             }
 
-            $startsAt = Carbon::parse($data['starts_at'], $station->timezone)->utc();
-            $endsAt = Carbon::parse($data['ends_at'], $station->timezone)->utc();
             $this->ensureEquipmentIsBookable($station, $equipment, $startsAt);
 
             $before = $reservation?->only(['title', 'starts_at', 'ends_at', 'destination', 'status']) ?? [];
@@ -148,7 +157,7 @@ class SaveReservation
             }
 
             $reservation->refresh();
-            $recordSavedReservation = function (Reservation $savedReservation) use ($station, $actor, $created, $equipmentIds, $before, $previousProductionId, $previousVehicleId): void {
+            $recordSavedReservation = function (Reservation $savedReservation) use ($station, $actor, $created, $equipmentIds, $before, $previousProductionId, $previousVehicleId, $leftOutFittedItems): void {
                 $this->ledger->handle(
                     $station,
                     $actor,
@@ -162,6 +171,7 @@ class SaveReservation
                         ...($savedReservation->vehicle_id !== null || $previousVehicleId !== null
                             ? ['vehicle_id' => $savedReservation->vehicle_id]
                             : []),
+                        ...($leftOutFittedItems !== [] ? [VehicleLoadoutAvailability::PAYLOAD_KEY => $leftOutFittedItems] : []),
                     ]],
                 );
             };
@@ -188,7 +198,7 @@ class SaveReservation
             if ($submit
                 && $reservation->status === ReservationStatus::Requested
                 && ($created || $previousStatus !== ReservationStatus::Requested)) {
-                $this->notifier->reservationNeedsApproval($reservation, $actor);
+                $this->notifier->reservationNeedsApproval($reservation, $actor, $this->loadouts->note($this->loadouts->forReservation($reservation)));
             }
 
             return $reservation->fresh(['items.equipmentItem.category', 'responsibleUser']) ?? $reservation;
@@ -361,6 +371,32 @@ class SaveReservation
             ->implode(' ');
 
         throw ValidationException::withMessages(['equipment_item_ids' => $messages]);
+    }
+
+    /**
+     * The fitted items of the booked vans that are blocked for the period: the van leaves without them.
+     *
+     * @param  array<string, array{id: string, name: string, indivisible: bool}|null>  $equipment
+     * @return list<LeftOutFittedItem>
+     */
+    private function leftOutFittedItems(Station $station, array $equipment, CarbonInterface $startsAt, CarbonInterface $endsAt, ?string $reservationId): array
+    {
+        $kitIds = collect($equipment)->filter(fn (?array $source): bool => ($source['indivisible'] ?? false) === true)->pluck('id')->unique()->values()->all();
+
+        if ($kitIds === []) {
+            return [];
+        }
+
+        $kits = $station->kits()
+            ->whereIn('id', $kitIds)
+            ->whereHas('vehicle')
+            ->with(['equipmentItems', 'vehicle:id,kit_id,equipment_item_id,plate'])
+            ->get();
+        $leftOut = collect($this->loadouts->forPeriod($station, $kits, $startsAt, $endsAt, $reservationId))
+            ->flatten(1)
+            ->filter(fn (array $item): bool => array_key_exists($item['equipment_item_id'], $equipment));
+
+        return array_values($leftOut->values()->all());
     }
 
     /**

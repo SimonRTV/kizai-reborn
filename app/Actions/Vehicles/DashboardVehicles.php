@@ -17,7 +17,7 @@ class DashboardVehicles
     public function __construct(private VehicleBoard $board) {}
 
     /**
-     * @return array{total: int, vehicles: list<array{id: string, plate: string, name: string, thumbnail_url: string|null, status: string, current_reservation: array<string, mixed>|null, next_reservation: array<string, mixed>|null, next_maintenance: array<string, mixed>|null}>}|null
+     * @return array{total: int, vehicles: list<array{id: string, plate: string, name: string, thumbnail_url: string|null, status: string, left_out_fitted_items: list<array<string, mixed>>, current_reservation: array<string, mixed>|null, next_reservation: array<string, mixed>|null, next_maintenance: array<string, mixed>|null}>}|null
      */
     public function handle(Station $station, User $viewer): ?array
     {

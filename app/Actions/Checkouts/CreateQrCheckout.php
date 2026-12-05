@@ -32,8 +32,9 @@ class CreateQrCheckout
      *
      * The walk-up checkout may be linked to a production of the station, like any reservation.
      * Archived kits stay visible in the reviewed manifest (their items are unavailable) but are not submitted,
-     * so a cart that still lists one can be checked out without a `kit_ids` error. An indivisible kit (a van's
-     * loadout) with an unavailable member is not submitted either: it leaves whole or not at all.
+     * so a cart that still lists one can be checked out without a `kit_ids` error. An indivisible kit with an
+     * unavailable member is not submitted either: it leaves whole or not at all. A van whose only unavailable
+     * members are fitted items left at the depot (`left_out`) leaves without them.
      *
      * @param  array{station_id: int|null, equipment_item_ids: list<string>, kit_ids: list<string>}  $cart
      * @param  array{purpose: string, destination: string, ends_at: string, responsible_user_id: int, manifest_fingerprint: string, production_id?: string|null, items: array<int, array{equipment_item_id: string, condition: string, condition_confirmed: bool, notes: string, damage_acknowledged: bool, photos: array<int, UploadedFile>}>}  $data
@@ -81,8 +82,10 @@ class CreateQrCheckout
                 ->map(fn (mixed $id): string => (string) $id)
                 ->values()
                 ->all();
+            // A van's fitted item left at the depot is not excluded here: SaveReservation leaves it out of the booking,
+            // or the handover records it as not issued, while the van leaves.
             $excludedIds = collect($snapshot['items'])
-                ->reject(fn (array $item): bool => (bool) $item['available'])
+                ->reject(fn (array $item): bool => (bool) $item['available'] || (bool) $item['left_out'])
                 ->filter(fn (array $item): bool => in_array($item['id'], $cart['equipment_item_ids'], true)
                     || in_array($item['source_kit']['id'] ?? null, $activeKitIds, true))
                 ->pluck('id')

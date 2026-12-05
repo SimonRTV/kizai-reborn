@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
-import { ClipboardCheck, ShieldCheck } from '@lucide/vue';
+import { AlertTriangle, ClipboardCheck, ShieldCheck } from '@lucide/vue';
 import { computed, reactive, watch } from 'vue';
 import ReservationCheckoutController from '@/actions/App/Http/Controllers/ReservationCheckoutController';
 import ConditionSelect from '@/components/checkouts/ConditionSelect.vue';
@@ -26,6 +26,9 @@ import type {
  * (never for a missing item), damaged-but-usable equipment must be acknowledged, and an unusable or
  * missing item is released instead of handed over (the note is kept as the reason).
  *
+ * A van's fitted item that cannot leave now (maintenance, missing…) is listed apart, without inputs: when the
+ * rest of its van is handed over, the server records it as not issued with the reason shown here.
+ *
  * Unchecked lines have their inputs disabled, so the browser leaves them out of the multipart submission.
  * The observed conditions are held in state keyed by line id so re-renders of the form never revert them.
  */
@@ -36,10 +39,29 @@ const props = defineProps<{
 }>();
 
 const reservedItems = computed(() =>
-    props.reservation.items.filter((item) => item.status === 'reserved'),
+    props.reservation.items.filter(
+        (item) => item.status === 'reserved' && !item.left_behind_reason,
+    ),
 );
 const selected = reactive<Record<number, boolean>>({});
 const conditions = reactive<Record<number, EquipmentCondition>>({});
+/**
+ * A van's fitted line that cannot leave now stays at the depot: the server records it as not issued, but only
+ * when the rest of its van is handed over (one of its lines is ticked).
+ */
+const leftBehindItems = computed(() =>
+    props.reservation.items.filter(
+        (item) =>
+            item.status === 'reserved' &&
+            item.left_behind_reason &&
+            reservedItems.value.some(
+                (line) =>
+                    selected[line.id] &&
+                    line.source_kit_id !== null &&
+                    line.source_kit_id === item.source_kit_id,
+            ),
+    ),
+);
 
 /** Seed the defaults of lines that appear; lines already being filled in keep the user's choices. */
 watch(
@@ -100,6 +122,32 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
             :options="{ preserveScroll: true }"
             class="mt-5 grid gap-4"
         >
+            <div
+                v-if="leftBehindItems.length"
+                class="border-kizai-mustard/50 bg-kizai-pale-mustard/15 grid gap-2 rounded-lg border p-4 text-sm"
+                role="status"
+            >
+                <p class="flex items-center gap-2 font-medium">
+                    <AlertTriangle
+                        class="text-kizai-mustard size-4 shrink-0"
+                        aria-hidden="true"
+                    />
+                    Reste au dépôt, le véhicule part sans :
+                </p>
+                <ul class="grid gap-1">
+                    <li
+                        v-for="item in leftBehindItems"
+                        :key="item.id"
+                        class="min-w-0 wrap-anywhere"
+                    >
+                        <span class="text-primary font-mono text-xs">{{
+                            item.equipment_item.asset_tag
+                        }}</span>
+                        · {{ item.equipment_item.name }} —
+                        {{ item.left_behind_label ?? item.left_behind_reason }}
+                    </li>
+                </ul>
+            </div>
             <article
                 v-for="item in reservedItems"
                 :key="item.id"

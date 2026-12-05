@@ -78,3 +78,37 @@ export function maintenanceDueLabel(plan: {
             .join(' ou ') || 'Échéance non planifiée'
     );
 }
+
+/** « Disponible · dotation incomplète » when an available van would leave fitted items behind. */
+export function vehicleStatusLabel(
+    status: VehicleStatus,
+    leftOutCount: number,
+): string {
+    return status === 'available' && leftOutCount > 0
+        ? 'Disponible · dotation incomplète'
+        : vehicleStatusLabels[status];
+}
+
+/** « en maintenance (retour prévu le 12.12.2026) », dated like the server's warnings and notifications. */
+export function leftOutReasonLabel(item: {
+    reason_label: string;
+    expected_back_on: string | null;
+}): string {
+    if (!item.expected_back_on) {
+        return item.reason_label;
+    }
+
+    const [year, month, day] = item.expected_back_on.split('-');
+
+    return `${item.reason_label} (retour prévu le ${day}.${month}.${year})`;
+}
+
+/** « CR1-004 Caméra HDC-3500 en maintenance (retour prévu le 12.12.2026) » */
+export function leftOutFittedItemLabel(item: {
+    asset_tag: string;
+    name: string;
+    reason_label: string;
+    expected_back_on: string | null;
+}): string {
+    return `${item.asset_tag} ${item.name} ${leftOutReasonLabel(item)}`;
+}

@@ -7,6 +7,7 @@ use App\Actions\Productions\SelectableProductions;
 use App\Actions\Reservations\CancelReservation;
 use App\Actions\Reservations\ReservationConflictService;
 use App\Actions\Reservations\SaveReservation;
+use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\HandoffMode;
 use App\Enums\ReservationItemStatus;
@@ -193,16 +194,16 @@ class ReservationController extends Controller
         ]);
     }
 
-    public function store(StoreReservationRequest $request, SaveReservation $save): RedirectResponse
+    public function store(StoreReservationRequest $request, SaveReservation $save, VehicleLoadoutAvailability $loadouts): RedirectResponse
     {
         /** @var User $user */
         $user = $request->user();
         $reservation = $save->handle($this->currentStation($request), $user, $request->payload());
 
-        return $this->withSuccessToast(to_route('reservations.show', $reservation), 'Réservation enregistrée.');
+        return $this->withReservationToast(to_route('reservations.show', $reservation), 'Réservation enregistrée.', $loadouts->note($loadouts->forReservation($reservation)));
     }
 
-    public function show(Request $request, Reservation $reservation, ReservationConflictService $conflicts): Response
+    public function show(Request $request, Reservation $reservation, ReservationConflictService $conflicts, VehicleLoadoutAvailability $loadouts): Response
     {
         $station = $this->currentStation($request);
         abort_unless($reservation->station_id === $station->id, 404);
@@ -230,6 +231,19 @@ class ReservationController extends Controller
         $reservation->items->each(fn (ReservationItem $item) => $item->sourceKit?->withoutAppends());
         $reservation->vehicle?->equipmentItem?->withoutAppends();
         $reservation->setAttribute('potential_conflicts', $conflicts->summariesFor($reservation, $user)->values()->all());
+        $reservation->setAttribute('left_out_fitted_items', $loadouts->forReservation($reservation));
+        $reservation->setAttribute('fitted_items_available_again', array_map(
+            fn (array $item): array => array_intersect_key($item, array_flip(['equipment_item_id', 'asset_tag', 'name', 'vehicle_plate'])),
+            $loadouts->availableAgain($reservation),
+        ));
+        $leftBehind = $loadouts->linesLeftBehindAtHandover(
+            $reservation,
+            $reservation->items->where('status', ReservationItemStatus::Reserved)->pluck('id')->all(),
+        );
+        $reservation->items->each(function (ReservationItem $item) use ($leftBehind, $loadouts): void {
+            $item->setAttribute('left_behind_reason', isset($leftBehind[$item->id]) ? $loadouts->notIssuedReason($leftBehind[$item->id]) : null);
+            $item->setAttribute('left_behind_label', isset($leftBehind[$item->id]) ? $loadouts->reasonLabel($leftBehind[$item->id]) : null);
+        });
         $reservation->setAttribute('condition_reports', app(SerializeConditionReports::class)->handle(
             $reservation->conditionReports()->with(['actor:id,name', 'location:id,name', 'equipmentItem:id,asset_tag,name', 'attachments'])->get(),
         ));
@@ -283,14 +297,14 @@ class ReservationController extends Controller
         ]);
     }
 
-    public function update(UpdateReservationRequest $request, Reservation $reservation, SaveReservation $save): RedirectResponse
+    public function update(UpdateReservationRequest $request, Reservation $reservation, SaveReservation $save, VehicleLoadoutAvailability $loadouts): RedirectResponse
     {
         abort_unless($reservation->station_id === $this->currentStation($request)->id, 404);
         /** @var User $user */
         $user = $request->user();
-        $save->handle($reservation->station, $user, $request->payload(), $reservation);
+        $saved = $save->handle($reservation->station, $user, $request->payload(), $reservation);
 
-        return $this->withSuccessToast(to_route('reservations.show', $reservation), 'Réservation mise à jour.');
+        return $this->withReservationToast(to_route('reservations.show', $reservation), 'Réservation mise à jour.', $loadouts->note($loadouts->forReservation($saved)));
     }
 
     /**

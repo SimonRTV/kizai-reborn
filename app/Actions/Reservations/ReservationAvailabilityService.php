@@ -2,10 +2,9 @@
 
 namespace App\Actions\Reservations;
 
-use App\Enums\EquipmentIssueStatus;
+use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
-use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\Kit;
 use App\Models\Reservation;
@@ -27,12 +26,18 @@ use Illuminate\Support\Str;
  * Members of an indivisible kit (a van's fitted loadout, a flight-cased kit) are never offered on their
  * own: a selected one is reported unavailable with a reason pointing to its van or kit. Vans are listed
  * apart (`vehicles`), with their availability for the period, and their loadout kits are left out of `kits`.
+ * A van whose only blocked members are fitted items stays available: it leaves without them
+ * (VehicleLoadoutAvailability), while a flight case stays unavailable as soon as one member is.
+ *
+ * @phpstan-import-type LeftOutFittedItem from VehicleLoadoutAvailability
  */
 class ReservationAvailabilityService
 {
     public function __construct(
         private ReservationConflictService $conflicts,
         private IndivisibleKitMembership $memberships,
+        private OperationalBlockers $blockers,
+        private VehicleLoadoutAvailability $loadouts,
     ) {}
 
     /**
@@ -47,7 +52,7 @@ class ReservationAvailabilityService
         $endsAt = Carbon::parse($data['ends_at'], $station->timezone)->utc();
         $search = $data['search'] === null ? null : '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $data['search']).'%';
         $equipmentRelations = ['category:id,name', 'currentLocation:id,name', 'attachments'];
-        $kitRelations = ['homeLocation:id,name', 'equipmentItems.category:id,name', 'attachments'];
+        $kitRelations = ['homeLocation:id,name', 'equipmentItems.category:id,name', 'attachments', 'vehicle:id,kit_id,equipment_item_id,plate'];
 
         $matchingEquipment = $station->equipmentItems()
             ->with($equipmentRelations)
@@ -125,9 +130,11 @@ class ReservationAvailabilityService
             $data['reservation_id'],
         );
 
+        // A selected van's loadout leaves its blocked fitted items behind instead of becoming unavailable.
+        $loadoutLeftOut = $this->loadouts->forPeriod($station, $selectedKits, $startsAt, $endsAt, $data['reservation_id']);
         $kitIsAvailable = fn (Kit $kit): bool => $kit->equipmentItems->isNotEmpty()
-            && $kit->equipmentItems->every(fn (EquipmentItem $equipment): bool => ! isset($kitOperationalBlockers[$equipment->id])
-                && ! $blockedKitEquipmentIds->contains($equipment->id));
+            && $kit->equipmentItems->every(fn (EquipmentItem $equipment): bool => in_array($equipment->id, array_column($loadoutLeftOut[$kit->id] ?? [], 'equipment_item_id'), true)
+                || (! isset($kitOperationalBlockers[$equipment->id]) && ! $blockedKitEquipmentIds->contains($equipment->id)));
         $resultKits = $kits->filter($kitIsAvailable)->map(fn (Kit $kit): array => $this->kitPayload($kit))->values();
 
         $unavailableEquipment = $selectedEquipment
@@ -171,17 +178,19 @@ class ReservationAvailabilityService
 
     /**
      * The vans of the station in service, each with its availability for the period: booking a van books
-     * its whole loadout kit, so a van is free only when its chassis and every fitted item are.
+     * its loadout kit, so a van is free when its chassis is and no fitted item is booked elsewhere. Fitted items
+     * that are blocked (VehicleLoadoutAvailability) do not hold the van back: they are listed in
+     * `left_out_fitted_items`, with a `warning`, and the van leaves without them.
      * `booked_by_production` tells that another reservation of the given production already holds the van.
      *
-     * @return list<array{id: string, plate: string, name: string, asset_tag: string, image_url: string|null, seats: int|null, kit_id: string, kit_asset_tag: string, equipment_count: int, available: bool, reason: string|null, booked_by_production: bool}>
+     * @return list<array{id: string, plate: string, name: string, asset_tag: string, image_url: string|null, seats: int|null, kit_id: string, kit_asset_tag: string, equipment_count: int, available: bool, reason: string|null, warning: string|null, left_out_fitted_items: list<LeftOutFittedItem>, booked_by_production: bool}>
      */
     private function vehicles(Station $station, CarbonInterface $startsAt, CarbonInterface $endsAt, ?string $reservationId, ?string $productionId): array
     {
         $vehicles = $station->vehicles()
             ->whereNull('archived_at')
             ->whereHas('kit', fn (Builder $query) => $query->whereNull('archived_at'))
-            ->with(['equipmentItem.attachments', 'kit.equipmentItems'])
+            ->with(['equipmentItem.attachments', 'kit.equipmentItems', 'kit.vehicle:id,kit_id,equipment_item_id,plate'])
             ->get();
 
         if ($vehicles->isEmpty()) {
@@ -192,21 +201,24 @@ class ReservationAvailabilityService
         $blockers = $this->operationalBlockers($station, $members, $startsAt);
         $conflicts = $this->conflicts->find($station, $members->pluck('id')->all(), $startsAt, $endsAt, $reservationId);
         $blockedIds = $conflicts->flatMap(fn (Reservation $conflict) => $conflict->items->pluck('equipment_item_id'))->unique()->values();
+        $leftOutByKit = $this->loadouts->forPeriod($station, $vehicles->pluck('kit')->filter(), $startsAt, $endsAt, $reservationId, $conflicts);
 
         return array_values($vehicles
             ->sortBy(fn (Vehicle $vehicle): string => mb_strtolower($vehicle->equipmentItem->name.' '.$vehicle->plate))
-            ->map(function (Vehicle $vehicle) use ($blockers, $conflicts, $blockedIds, $productionId): array {
+            ->map(function (Vehicle $vehicle) use ($blockers, $conflicts, $blockedIds, $leftOutByKit, $productionId): array {
                 $chassis = $vehicle->equipmentItem;
                 /** @var Kit $kit */
                 $kit = $vehicle->kit;
+                $leftOut = $leftOutByKit[$kit->id] ?? [];
+                $leftOutIds = array_column($leftOut, 'equipment_item_id');
                 $chassisConflicts = $conflicts->filter(fn (Reservation $conflict): bool => $conflict->items->contains('equipment_item_id', $chassis->id));
-                $unavailableMember = $kit->equipmentItems->first(fn (EquipmentItem $item): bool => $item->id !== $chassis->id
+                $bookedMember = $kit->equipmentItems->first(fn (EquipmentItem $item): bool => $item->id !== $chassis->id
+                    && ! in_array($item->id, $leftOutIds, true)
                     && (isset($blockers[$item->id]) || $blockedIds->contains($item->id)));
                 $reason = match (true) {
                     isset($blockers[$chassis->id]) => Str::ucfirst($blockers[$chassis->id]).'.',
                     $chassisConflicts->isNotEmpty() => 'Déjà réservé pour cette période.',
-                    $unavailableMember !== null => "Dotation incomplète : {$unavailableMember->asset_tag} "
-                        .($blockers[$unavailableMember->id] ?? 'est réservé ailleurs').'.',
+                    $bookedMember !== null => "Dotation incomplète : {$bookedMember->asset_tag} est réservé ailleurs.",
                     default => null,
                 };
 
@@ -222,6 +234,8 @@ class ReservationAvailabilityService
                     'equipment_count' => $kit->equipmentItems->count(),
                     'available' => $reason === null,
                     'reason' => $reason,
+                    'warning' => $reason === null ? $this->loadouts->warning($leftOut) : null,
+                    'left_out_fitted_items' => $reason === null ? $leftOut : [],
                     'booked_by_production' => $productionId !== null
                         && $chassisConflicts->contains(fn (Reservation $conflict): bool => $conflict->production_id === $productionId),
                 ];
@@ -230,63 +244,18 @@ class ReservationAvailabilityService
     }
 
     /**
-     * The equipment that cannot be booked for a period starting at the given moment, whatever its bookings.
-     *
-     * Retired and missing equipment is never bookable. Equipment in maintenance is bookable again from the
-     * expected return date of its open issue; without such a date nobody knows when it will be back.
-     * Custody (checked out, pending inspection) is deliberately ignored: it is a matter of booked periods.
-     * The chassis of an archived van is not bookable either until the van is restored.
+     * The equipment that cannot be booked for a period starting at the given moment, whatever its bookings
+     * (see OperationalBlockers).
      *
      * @param  iterable<EquipmentItem>  $equipment
      * @return array<string, string> French reason (lowercase, without final period) keyed by equipment id
      */
     public function operationalBlockers(Station $station, iterable $equipment, CarbonInterface $startsAt): array
     {
-        $blockers = [];
-        $inMaintenance = [];
-        $equipment = collect($equipment);
-        $archivedChassis = $this->memberships->archivedVehicleChassis(
-            $station,
-            $equipment->map(fn (EquipmentItem $item): string => (string) $item->id)->values()->all(),
+        return array_map(
+            fn (array $blocker): string => $blocker['label'],
+            $this->blockers->forPeriodStartingAt($station, $equipment, $startsAt),
         );
-
-        foreach ($equipment as $item) {
-            if (isset($archivedChassis[$item->id])) {
-                $blockers[$item->id] = "véhicule {$archivedChassis[$item->id]} archivé";
-            } elseif ($item->lifecycle_status === EquipmentLifecycleStatus::Retired) {
-                $blockers[$item->id] = 'retiré du service';
-            } elseif ($item->lifecycle_status === EquipmentLifecycleStatus::Missing) {
-                $blockers[$item->id] = 'signalé comme manquant';
-            } elseif ($item->lifecycle_status === EquipmentLifecycleStatus::Maintenance) {
-                $inMaintenance[] = $item->id;
-            }
-        }
-
-        if ($inMaintenance === []) {
-            return $blockers;
-        }
-
-        $expectedBackOn = EquipmentIssue::query()
-            ->where('station_id', $station->id)
-            ->whereIn('equipment_item_id', $inMaintenance)
-            ->where('status', EquipmentIssueStatus::Open)
-            ->whereNotNull('expected_back_on')
-            ->get(['equipment_item_id', 'expected_back_on'])
-            ->groupBy('equipment_item_id')
-            ->map(fn ($issues) => $issues->max('expected_back_on'));
-        $startsOn = $startsAt->toImmutable()->setTimezone($station->timezone)->toDateString();
-
-        foreach ($inMaintenance as $equipmentId) {
-            $backOn = $expectedBackOn->get($equipmentId);
-
-            if (! $backOn instanceof CarbonInterface) {
-                $blockers[$equipmentId] = 'en maintenance';
-            } elseif ($startsOn < $backOn->toDateString()) {
-                $blockers[$equipmentId] = 'en maintenance jusqu’au '.$backOn->format('d.m.Y');
-            }
-        }
-
-        return $blockers;
     }
 
     /** @return array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null} */

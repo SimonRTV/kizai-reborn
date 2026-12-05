@@ -8,6 +8,7 @@ import {
     usePage,
 } from '@inertiajs/vue3';
 import {
+    AlertTriangle,
     Archive,
     ArchiveRestore,
     CalendarDays,
@@ -51,9 +52,10 @@ import {
     formatCalendarDate,
     formatKilometres,
     formatVehiclePeriod,
+    leftOutFittedItemLabel,
     maintenanceDueLabel,
     vehicleLabel,
-    vehicleStatusLabels,
+    vehicleStatusLabel,
 } from '@/components/vehicles/vehicleLabels';
 import type { VehicleReservationSummary } from '@/types';
 
@@ -245,7 +247,19 @@ function period(reservation: VehicleReservationSummary): string {
         >
             <PageHeader :title="chassis.name">
                 <template #badge>
-                    <StatusBadge v-if="!isArchived" :status="vehicle.status" />
+                    <StatusBadge
+                        v-if="!isArchived"
+                        :status="vehicle.status"
+                        :label="
+                            vehicle.status === 'available' &&
+                            vehicle.left_out_fitted_items.length
+                                ? vehicleStatusLabel(
+                                      vehicle.status,
+                                      vehicle.left_out_fitted_items.length,
+                                  )
+                                : undefined
+                        "
+                    />
                     <Badge v-if="isArchived" variant="outline">Archivé</Badge>
                 </template>
                 <template #meta>
@@ -258,7 +272,10 @@ function period(reservation: VehicleReservationSummary): string {
                         {{
                             isArchived
                                 ? 'Archivé'
-                                : vehicleStatusLabels[vehicle.status]
+                                : vehicleStatusLabel(
+                                      vehicle.status,
+                                      vehicle.left_out_fitted_items.length,
+                                  )
                         }}
                         <template v-if="vehicle.current_reservation">
                             · {{ vehicle.current_reservation.title }}
@@ -308,6 +325,28 @@ function period(reservation: VehicleReservationSummary): string {
                 <CircleAlert />
                 <AlertTitle>Action impossible</AlertTitle>
                 <AlertDescription>{{ errors.vehicle }}</AlertDescription>
+            </Alert>
+
+            <Alert
+                v-if="!isArchived && vehicle.left_out_fitted_items.length"
+                class="border-kizai-mustard/50 bg-kizai-pale-mustard/15"
+            >
+                <AlertTriangle class="text-kizai-mustard" />
+                <AlertTitle>Le véhicule part sans :</AlertTitle>
+                <AlertDescription>
+                    <ul class="grid gap-1">
+                        <li
+                            v-for="item in vehicle.left_out_fitted_items"
+                            :key="item.equipment_item_id"
+                        >
+                            {{ leftOutFittedItemLabel(item) }}
+                        </li>
+                    </ul>
+                    <p>
+                        Ces équipements restent au dépôt : le véhicule reste
+                        réservable et part sans eux.
+                    </p>
+                </AlertDescription>
             </Alert>
 
             <!-- Fiche -->

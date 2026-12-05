@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { Link, router, setLayoutProps } from '@inertiajs/vue3';
-import { CalendarClock, Gauge, Plus, Truck, Users, Wrench } from '@lucide/vue';
+import {
+    AlertTriangle,
+    CalendarClock,
+    Gauge,
+    Plus,
+    Truck,
+    Users,
+    Wrench,
+} from '@lucide/vue';
 import { show as productionShow } from '@/actions/App/Http/Controllers/ProductionController';
 import VehicleController from '@/actions/App/Http/Controllers/VehicleController';
 import { EmptyState, PageHeader } from '@/components/application';
@@ -15,7 +23,9 @@ import type {
 import {
     formatKilometres,
     formatVehiclePeriod,
+    leftOutFittedItemLabel,
     maintenanceDueLabel,
+    vehicleStatusLabel,
 } from '@/components/vehicles/vehicleLabels';
 import type { VehicleReservationSummary } from '@/types';
 
@@ -160,6 +170,16 @@ function reservationLines(
                                 <StatusBadge
                                     v-if="!vehicle.archived_at"
                                     :status="vehicle.status"
+                                    :label="
+                                        vehicle.status === 'available' &&
+                                        vehicle.left_out_fitted_items.length
+                                            ? vehicleStatusLabel(
+                                                  vehicle.status,
+                                                  vehicle.left_out_fitted_items
+                                                      .length,
+                                              )
+                                            : undefined
+                                    "
                                 />
                                 <Badge
                                     v-if="vehicle.archived_at"
@@ -197,6 +217,26 @@ function reservationLines(
                     <div
                         class="grid flex-1 content-start gap-2 border-t p-4 text-sm"
                     >
+                        <p
+                            v-if="
+                                !vehicle.archived_at &&
+                                vehicle.left_out_fitted_items.length
+                            "
+                            class="flex items-start gap-2"
+                        >
+                            <AlertTriangle
+                                class="text-kizai-mustard mt-0.5 size-4 shrink-0"
+                                aria-hidden="true"
+                            />
+                            <span class="min-w-0">
+                                <span class="font-medium">Part sans :</span>
+                                {{
+                                    vehicle.left_out_fitted_items
+                                        .map(leftOutFittedItemLabel)
+                                        .join(', ')
+                                }}
+                            </span>
+                        </p>
                         <p
                             v-for="line in reservationLines(vehicle)"
                             :key="line.label"

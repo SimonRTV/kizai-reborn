@@ -4,6 +4,7 @@ namespace App\Actions\Checkouts;
 
 use App\Actions\Reservations\IndivisibleKitMembership;
 use App\Actions\Reservations\ReservationConflictService;
+use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\EquipmentCustodyStatus;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Models\EquipmentItem;
@@ -19,6 +20,8 @@ use Illuminate\Http\Request;
  *
  * Members of an indivisible kit (a van's fitted loadout, a flight-cased kit) only leave with their kit:
  * added on their own they are unavailable, and one unavailable member makes its whole indivisible kit unavailable.
+ * A van is the exception: a fitted item that cannot leave now (VehicleLoadoutAvailability) is marked `left_out`
+ * and stays at the depot while the van leaves; its chassis or a fitted item already out still holds the van back.
  */
 class CheckoutCart
 {
@@ -27,6 +30,7 @@ class CheckoutCart
     public function __construct(
         private ReservationConflictService $conflicts,
         private IndivisibleKitMembership $memberships,
+        private VehicleLoadoutAvailability $loadouts,
     ) {}
 
     /**
@@ -102,6 +106,7 @@ class CheckoutCart
             ->whereIn('id', $cart['kit_ids'])
             ->with([
                 'attachments',
+                'vehicle:id,kit_id,equipment_item_id,plate',
                 'equipmentItems' => fn ($query) => $query
                     ->with(['category:id,name', 'currentLocation:id,name', 'attachments'])
                     ->orderBy('asset_tag'),
@@ -143,12 +148,23 @@ class CheckoutCart
             array_filter($selection, fn (array $line): bool => $line['source_kit'] === null),
         )));
         $archivedChassis = $this->memberships->archivedVehicleChassis($station, $equipmentIds);
-        $items = collect($selection)->map(function (array $line) use ($conflictsByEquipment, $memberships, $archivedChassis): array {
+        $leftOutByKit = $this->loadouts->blockedNowByKit($station, $kits->whereNull('archived_at'));
+        $items = collect($selection)->map(function (array $line) use ($conflictsByEquipment, $memberships, $archivedChassis, $leftOutByKit): array {
             $equipmentItem = $line['equipment'];
             $sourceKit = $line['source_kit'];
+            $leftOut = $sourceKit === null
+                ? null
+                : collect($leftOutByKit[$sourceKit->id] ?? [])->firstWhere('equipment_item_id', $equipmentItem->id);
+
+            // Like a booking (VehicleLoadoutAvailability::forPeriod): an item only waiting for an inspection while
+            // another booking holds it is a conflict that keeps the van back, not an item the van leaves without.
+            if ($leftOut !== null && $leftOut['reason'] === 'pending_inspection' && ($conflictsByEquipment[$equipmentItem->id] ?? []) !== []) {
+                $leftOut = null;
+            }
             $reason = match (true) {
                 $sourceKit === null && isset($memberships[$equipmentItem->id]) => $this->memberships->reason($memberships[$equipmentItem->id]),
                 isset($archivedChassis[$equipmentItem->id]) => "Le véhicule {$archivedChassis[$equipmentItem->id]} est archivé.",
+                $leftOut !== null => 'Reste au dépôt : '.$leftOut['reason_label'].' — le véhicule part sans.',
                 default => $this->unavailableReason($equipmentItem, $sourceKit, $conflictsByEquipment[$equipmentItem->id] ?? []),
             };
 
@@ -166,6 +182,7 @@ class CheckoutCart
                 'source_kit' => $sourceKit?->only(['id', 'asset_tag', 'name']),
                 'available' => $reason === null,
                 'unavailable_reason' => $reason,
+                'left_out' => $leftOut !== null,
             ];
         })->values();
         $items = collect($this->withIncompleteIndivisibleKits($items->all(), $kits));
@@ -187,6 +204,7 @@ class CheckoutCart
                 'custody_status' => $item['custody_status'],
                 'available' => $item['available'],
                 'unavailable_reason' => $item['unavailable_reason'],
+                'left_out' => $item['left_out'],
             ])->all(),
             'conflicts' => $conflicts->map(fn (Reservation $reservation): array => [
                 'id' => $reservation->id,
@@ -248,6 +266,7 @@ class CheckoutCart
 
     /**
      * Ids of the indivisible kits of the cart that cannot leave whole (one of their members is unavailable).
+     * A van's fitted item left at the depot (`left_out`) does not hold its van back.
      *
      * @param  array{items: array<int, array<string, mixed>>}  $snapshot
      * @return list<string>
@@ -255,7 +274,7 @@ class CheckoutCart
     public function incompleteIndivisibleKitIds(array $snapshot, Station $station): array
     {
         $kitIds = collect($snapshot['items'])
-            ->reject(fn (array $item): bool => (bool) $item['available'])
+            ->reject(fn (array $item): bool => (bool) $item['available'] || (bool) ($item['left_out'] ?? false))
             ->pluck('source_kit.id')
             ->filter()
             ->unique()
@@ -280,7 +299,7 @@ class CheckoutCart
         $incomplete = [];
 
         foreach ($kits->where('is_indivisible', true) as $kit) {
-            $blocking = $items->first(fn (array $item): bool => ($item['source_kit']['id'] ?? null) === $kit->id && ! $item['available']);
+            $blocking = $items->first(fn (array $item): bool => ($item['source_kit']['id'] ?? null) === $kit->id && ! $item['available'] && ! $item['left_out']);
 
             if ($blocking !== null) {
                 $incomplete[$kit->id] = $blocking['asset_tag'];

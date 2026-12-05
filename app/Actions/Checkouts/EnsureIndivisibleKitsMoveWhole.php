@@ -13,6 +13,9 @@ use Illuminate\Validation\ValidationException;
  * a handover, a return report or a return acceptance, every other line of the kit waiting for that same step must
  * be recorded in it too. Each line keeps its own condition, so a member that cannot leave is declared unusable or
  * missing at the handover, and a fitted item that did not come back is reported missing inside the return.
+ * A van's fitted line that cannot leave at the handover (VehicleLoadoutAvailability) is passed along with the
+ * submitted lines by CheckoutReservation, which records it as not issued; the return and its acceptance only
+ * concern the lines actually issued.
  */
 class EnsureIndivisibleKitsMoveWhole
 {

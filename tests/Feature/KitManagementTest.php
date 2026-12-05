@@ -761,7 +761,9 @@ class KitManagementTest extends TestCase
         $show = (string) preg_replace('/\s+/', ' ', (string) file_get_contents(resource_path('js/pages/kits/Show.vue')));
 
         $this->assertStringContainsString('return kit.is_indivisible || kit.vehicle ? kit.equipment_items.length > 0 && kit.equipment_items.every(isMemberAvailable) : kit.equipment_items.some(isMemberAvailable);', $index);
-        $this->assertStringContainsString('availableCount.value === props.kit.equipment_items.length', $show);
+        // A van's fitted items left at the depot (computed by the server) do not keep the van from the cart.
+        $this->assertStringContainsString('leftOutIds.has(item.id) || (item.lifecycle_status === \'active\' && item.custody_status === \'available\')', $index);
+        $this->assertStringContainsString('availableCount.value + leftOutFittedItems.value.length === props.kit.equipment_items.length', $show);
         $this->assertStringContainsString(':available="isCartable"', $show);
         $this->assertStringContainsString('v-if="canManage && !kit.vehicle" type="button" variant="outline" class="min-h-11" :disabled="restoringKitId === kit.id"', $index);
         $this->assertStringContainsString('elle revient en restaurant le véhicule.', $index);

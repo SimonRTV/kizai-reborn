@@ -298,6 +298,7 @@ class BuildPlanningTimeline
                 (new EloquentCollection([$vehicle->equipmentItem, ...($vehicle->kit->equipmentItems ?? [])]))->unique('id')->values(),
                 prefixMaintenance: true,
                 vehicleId: $vehicle->id,
+                chassisId: $vehicle->equipment_item_id,
             );
         }
 
@@ -631,7 +632,8 @@ class BuildPlanningTimeline
                         'id' => "{$period['key']}:{$resource->row['id']}",
                         'row_id' => $resource->row['id'],
                         'reservation_id' => null,
-                        'title' => $resource->prefixMaintenance ? "{$item->asset_tag} · {$period['title']}" : $period['title'],
+                        'title' => ($resource->prefixMaintenance ? "{$item->asset_tag} · {$period['title']}" : $period['title'])
+                            .($resource->chassisId !== null && $item->id !== $resource->chassisId && $period['status'] === 'maintenance' ? ' — le véhicule part sans' : ''),
                         'status' => $period['status'],
                         'starts_at' => $period['starts_at']->toIso8601ZuluString(),
                         'ends_at' => $period['ends_at']->toIso8601ZuluString(),
