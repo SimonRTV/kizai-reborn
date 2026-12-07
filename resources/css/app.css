@@ -486,6 +486,16 @@
     --admin-highlight: hsl(142 32% 30%);
 }
 
+:root {
+    --planning-reserved: #d6a25c;
+    --planning-checked-out: #0b6165;
+    --planning-return-pending: #cd6d4c;
+}
+
+.dark {
+    --planning-checked-out: #96c2b6;
+}
+
 .admin-workspace {
     --card: var(--admin-panel);
     --card-foreground: var(--foreground);

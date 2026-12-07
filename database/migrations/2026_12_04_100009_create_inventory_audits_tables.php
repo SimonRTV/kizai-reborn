@@ -34,7 +34,7 @@ return new class extends Migration
             $table->string('raw_code', 2048)->nullable();
             $table->timestamp('scanned_at')->nullable();
             $table->timestamps();
-            $table->unique(['inventory_audit_id', 'equipment_item_id']);
+            $table->unique(['inventory_audit_id', 'equipment_item_id'], 'inventory_audit_item_unique');
             $table->index(['inventory_audit_id', 'result']);
         });
     }

@@ -16,6 +16,11 @@ use Illuminate\Foundation\Http\FormRequest;
  */
 class IndexPlanningRequest extends FormRequest
 {
+    /** The window of a first visit, around the weeks the timeline opens on. */
+    private const DEFAULT_DAYS = 126;
+
+    private const DEFAULT_PAST_DAYS = 28;
+
     public function authorize(): bool
     {
         return $this->user()?->can('viewAny', Reservation::class) ?? false;
@@ -36,7 +41,8 @@ class IndexPlanningRequest extends FormRequest
     }
 
     /**
-     * The window starts on the requested day, or on Monday of the current week (station time).
+     * The window starts on the requested day, or on Monday of the current week (station time). With no length
+     * either, it also holds the weeks before that Monday.
      *
      * @param  list<string>  $groups  the groupings the viewer may use, preferred first
      * @return array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int}
@@ -57,8 +63,8 @@ class IndexPlanningRequest extends FormRequest
         return [
             'from' => $parsedFrom instanceof CarbonImmutable && $parsedFrom->format('Y-m-d') === $from
                 ? $from
-                : CarbonImmutable::now($station->timezone)->startOfWeek(CarbonInterface::MONDAY)->toDateString(),
-            'days' => in_array($days, BuildPlanningTimeline::WINDOW_LENGTHS, true) ? $days : 14,
+                : CarbonImmutable::now($station->timezone)->startOfWeek(CarbonInterface::MONDAY)->subDays($days > 0 ? 0 : self::DEFAULT_PAST_DAYS)->toDateString(),
+            'days' => $days > 0 ? min($days, BuildPlanningTimeline::MAX_WINDOW_DAYS) : self::DEFAULT_DAYS,
             'group' => in_array($group, $groups, true) ? $group : ($groups[0] ?? BuildPlanningTimeline::GROUP_CATEGORY),
             'category' => $category > 0 ? $category : null,
             'location' => $location > 0 ? $location : null,

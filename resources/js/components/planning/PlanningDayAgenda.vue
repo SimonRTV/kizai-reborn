@@ -14,19 +14,26 @@ import {
 import type { PlanningBar, PlanningColumn, PlanningRow } from './types';
 
 /**
- * Condensed « agenda du jour » for phones: what occupies the resources of the page on one day of the window.
+ * Condensed « agenda du jour » for phones: what occupies the resources of the page on one of the days in sight
+ * on the timeline (two weeks at most).
  */
 const props = defineProps<{
     rows: PlanningRow[];
     bars: PlanningBar[];
     columns: PlanningColumn[];
     timezone: string;
+    /** The first day to offer. */
+    from: string;
 }>();
+
+const shownColumns = computed(() =>
+    props.columns.filter((column) => column.date >= props.from).slice(0, 14),
+);
 
 function defaultDay(): string {
     return (
-        props.columns.find((column) => column.is_today)?.date ??
-        props.columns[0]?.date ??
+        shownColumns.value.find((column) => column.is_today)?.date ??
+        shownColumns.value[0]?.date ??
         ''
     );
 }
@@ -34,9 +41,11 @@ function defaultDay(): string {
 const selectedDay = ref(defaultDay());
 
 watch(
-    () => props.columns.map((column) => column.date).join(','),
-    () => {
-        selectedDay.value = defaultDay();
+    () => shownColumns.value.map((column) => column.date),
+    (dates) => {
+        if (!dates.includes(selectedDay.value)) {
+            selectedDay.value = defaultDay();
+        }
     },
 );
 
@@ -98,7 +107,7 @@ function period(bar: PlanningBar): string {
             aria-label="Jour affiché"
         >
             <button
-                v-for="column in columns"
+                v-for="column in shownColumns"
                 :key="column.date"
                 type="button"
                 class="focus-visible:ring-ring flex min-h-11 min-w-12 shrink-0 flex-col items-center justify-center rounded-lg border px-2 text-xs outline-none focus-visible:ring-2"

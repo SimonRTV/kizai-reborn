@@ -1,37 +1,180 @@
+import { show as reservationShow } from '@/actions/App/Http/Controllers/ReservationController';
+import { addDays, daysBetween } from '@/components/timeline/timelineDates';
+import { layoutLanes } from '@/components/timeline/timelineScale';
+import type {
+    TimelineEvent,
+    TimelineFamily,
+    TimelineLayout,
+    TimelineRange,
+    TimelineRowInput,
+} from '@/components/timeline/timelineScale';
 import { reservationStatusTone } from '@/lib/fullCalendarTheme';
-import type { PlanningBar, PlanningRowType } from './types';
+import type { PlanningBar, PlanningRow, PlanningRowType } from './types';
 
-/** A bar with the lane (sub-row) it is drawn on, so overlapping bars of one row never hide each other. */
-export type LaidOutBar = PlanningBar & { lane: number };
+/** How each kind of occupation looks on the timeline, in the order of the legend. */
+export const planningFamilies: Record<string, TimelineFamily> = {
+    requested: {
+        label: 'Demandée',
+        color: 'var(--planning-reserved)',
+        look: 'tentative',
+    },
+    approved: { label: 'Approuvée', color: 'var(--planning-reserved)' },
+    checked_out: { label: 'Sortie', color: 'var(--planning-checked-out)' },
+    return_pending: {
+        label: 'Retour en attente',
+        color: 'var(--planning-return-pending)',
+    },
+    overdue: { label: 'En retard', color: 'var(--destructive)', look: 'solid' },
+    maintenance: {
+        label: 'Maintenance',
+        color: 'var(--muted-foreground)',
+        look: 'hatched',
+    },
+    preventive: {
+        label: 'Entretien préventif',
+        color: 'var(--muted-foreground)',
+        look: 'hatched',
+    },
+};
+
+/** The bars of the window as events of the timeline: their days are the ones of the station. */
+export function planningEvents(
+    bars: PlanningBar[],
+    windowFrom: string,
+    timezone: string,
+): TimelineEvent[] {
+    return bars.map((bar) => {
+        const end = bar.open_ended
+            ? 'retour non planifié'
+            : formatInstant(bar.ends_at, timezone);
+        const details = [
+            {
+                label: 'En retard depuis le',
+                value:
+                    bar.kind === 'overdue'
+                        ? formatInstant(
+                              bar.booked_ends_at ?? bar.ends_at,
+                              timezone,
+                          )
+                        : null,
+            },
+            { label: 'Responsable', value: bar.responsible },
+            {
+                label: 'Production',
+                value: bar.production
+                    ? [bar.production.code, bar.production.name]
+                          .filter(Boolean)
+                          .join(' · ')
+                    : null,
+            },
+            { label: 'Véhicule', value: bar.vehicle?.plate ?? null },
+        ];
+
+        return {
+            id: bar.id,
+            title: bar.title,
+            start: addDays(windowFrom, Math.floor(bar.offset_start)),
+            last: addDays(
+                windowFrom,
+                Math.max(
+                    Math.floor(bar.offset_start),
+                    Math.ceil(bar.offset_end) - 1,
+                ),
+            ),
+            openEnded: bar.open_ended,
+            family: bar.kind === 'overdue' ? 'overdue' : bar.status,
+            when: `${formatInstant(bar.starts_at, timezone)} → ${end}`,
+            details: details.filter(
+                (detail): detail is { label: string; value: string } =>
+                    Boolean(detail.value),
+            ),
+            href:
+                bar.can_view_details && bar.reservation_id
+                    ? reservationShow(bar.reservation_id).url
+                    : undefined,
+        };
+    });
+}
+
+/** Every resource of the page as a row, in the order of the server, with its bars counted from the start of the domain. */
+export function planningTimelineRows(
+    rows: PlanningRow[],
+    bars: PlanningBar[],
+    events: TimelineEvent[],
+    windowFrom: string,
+    layout: TimelineLayout,
+): TimelineRowInput[] {
+    const shift = daysBetween(layout.start, windowFrom);
+    const barsByRow = new Map<string, Parameters<typeof layoutLanes>[0]>();
+
+    bars.forEach((bar, index) => {
+        const placed = barsByRow.get(bar.row_id) ?? [];
+
+        placed.push({
+            event: events[index],
+            offset: shift + bar.offset_start,
+            span: bar.offset_end - bar.offset_start,
+            startsBefore: bar.clipped_start,
+            endsAfter: bar.clipped_end,
+        });
+        barsByRow.set(bar.row_id, placed);
+    });
+
+    return rows.map((row) => ({
+        key: row.id,
+        label: row.label,
+        code: row.code,
+        // The category is already the heading of the group.
+        sublabel: row.sublabel === row.group ? null : row.sublabel,
+        href: row.href,
+        groupKey: row.group ?? undefined,
+        groupLabel: row.group ?? undefined,
+        band: row.band
+            ? {
+                  offset: shift + row.band.offset_start,
+                  span: row.band.offset_end - row.band.offset_start,
+              }
+            : null,
+        ...layoutLanes(barsByRow.get(row.id) ?? [], layout.labelDays),
+    }));
+}
+
+/** The longest window the server sends (BuildPlanningTimeline::MAX_WINDOW_DAYS). */
+export const maxWindowDays = 500;
+/** Days that must be loaded on each side of the view, so that a small move shows its bars at once. */
+const viewMarginDays = 14;
+/** Days loaded before and after the view when some are missing, so that moving on rarely needs another request. */
+const loadMarginDays = { before: 28, after: 56 };
 
 /**
- * Greedy lane assignment: each bar takes the first lane whose last bar ends before it starts.
+ * The window to load for the days on screen, or null when they are loaded already. It also keeps what is
+ * loaded, so that going back is instant, unless that is more than the server sends.
  */
-export function layoutLanes(bars: PlanningBar[]): {
-    bars: LaidOutBar[];
-    lanes: number;
-} {
-    const laneEnds: number[] = [];
-    const laidOut = [...bars]
-        .sort(
-            (first, second) =>
-                first.offset_start - second.offset_start ||
-                second.offset_end - first.offset_end,
-        )
-        .map((bar): LaidOutBar => {
-            let lane = laneEnds.findIndex((end) => end <= bar.offset_start);
+export function windowToLoad(
+    loaded: TimelineRange,
+    view: TimelineRange,
+): { from: string; days: number } | null {
+    if (
+        loaded.from <= addDays(view.from, -viewMarginDays) &&
+        loaded.until >= addDays(view.until, viewMarginDays)
+    ) {
+        return null;
+    }
 
-            if (lane === -1) {
-                lane = laneEnds.length;
-                laneEnds.push(bar.offset_end);
-            } else {
-                laneEnds[lane] = bar.offset_end;
-            }
+    const around = {
+        from: addDays(view.from, -loadMarginDays.before),
+        until: addDays(view.until, loadMarginDays.after),
+    };
+    const joined = {
+        from: loaded.from < around.from ? loaded.from : around.from,
+        until: loaded.until > around.until ? loaded.until : around.until,
+    };
+    const range =
+        daysBetween(joined.from, joined.until) < maxWindowDays
+            ? joined
+            : around;
 
-            return { ...bar, lane };
-        });
-
-    return { bars: laidOut, lanes: Math.max(1, laneEnds.length) };
+    return { from: range.from, days: daysBetween(range.from, range.until) + 1 };
 }
 
 /** Background, border and text classes of a bar: reservation statuses reuse the calendar colours. */

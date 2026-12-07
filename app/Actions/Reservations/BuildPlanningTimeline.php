@@ -55,8 +55,11 @@ class BuildPlanningTimeline
 
     public const GROUP_PRODUCTION = 'production';
 
-    /** @var list<int> */
-    public const WINDOW_LENGTHS = [7, 14, 28];
+    /**
+     * The longest window sent at once: the timeline shows up to a year, and loads some days around it.
+     * Keep in step with maxWindowDays (planningLayout.ts).
+     */
+    public const MAX_WINDOW_DAYS = 500;
 
     public const ROWS_PER_PAGE = 40;
 
@@ -77,12 +80,12 @@ class BuildPlanningTimeline
 
     /**
      * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int}  $filters
-     * @return array{window: array{from: string, to: string, days: int, starts_at: string, ends_at: string, previous_from: string, next_from: string, current_from: string, today: string}, columns: list<array{date: string, is_today: bool, is_weekend: bool}>, rows: LengthAwarePaginator<int, PlanningRow>, bars: list<PlanningBar>}
+     * @return array{window: array{from: string, to: string, days: int, starts_at: string, ends_at: string, current_from: string, today: string}, columns: list<array{date: string, is_today: bool, is_weekend: bool}>, rows: LengthAwarePaginator<int, PlanningRow>, bars: list<PlanningBar>}
      */
     public function handle(Station $station, User $viewer, array $filters): array
     {
         $timezone = $station->timezone;
-        $days = in_array($filters['days'], self::WINDOW_LENGTHS, true) ? $filters['days'] : 14;
+        $days = max(1, min(self::MAX_WINDOW_DAYS, $filters['days']));
         $windowStartLocal = CarbonImmutable::createFromFormat('!Y-m-d', $filters['from'], $timezone)
             ?: CarbonImmutable::now($timezone)->startOfWeek(CarbonInterface::MONDAY);
         $windowEndLocal = $windowStartLocal->addDays($days);
@@ -131,8 +134,6 @@ class BuildPlanningTimeline
                 'days' => $days,
                 'starts_at' => $window->startsAt->toIso8601ZuluString(),
                 'ends_at' => $window->endsAt->toIso8601ZuluString(),
-                'previous_from' => $windowStartLocal->subDays($days)->toDateString(),
-                'next_from' => $windowEndLocal->toDateString(),
                 'current_from' => CarbonImmutable::now($timezone)->startOfWeek(CarbonInterface::MONDAY)->toDateString(),
                 'today' => $today,
             ],

@@ -54,18 +54,18 @@ class PlanningTimelineTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('planning/Index')
-                ->where('filters.from', '2026-10-19')
-                ->where('filters.days', 14)
+                ->where('filters.from', '2026-09-21')
+                ->where('filters.days', 126)
                 ->where('filters.group', 'category')
                 ->where('groups', ['category', 'kit', 'vehicle', 'production'])
-                ->where('window.starts_at', '2026-10-18T22:00:00Z')
-                ->where('window.previous_from', '2026-10-05')
-                ->where('window.next_from', '2026-11-02')
+                ->where('window.starts_at', '2026-09-20T22:00:00Z')
+                ->where('window.to', '2027-01-24')
+                ->where('window.current_from', '2026-10-19')
                 ->where('window.today', '2026-10-21')
-                ->has('columns', 14)
-                ->where('columns.2.date', '2026-10-21')
-                ->where('columns.2.is_today', true)
-                ->where('columns.5.is_weekend', true)
+                ->has('columns', 126)
+                ->where('columns.30.date', '2026-10-21')
+                ->where('columns.30.is_today', true)
+                ->where('columns.33.is_weekend', true)
                 ->has('rows.data', 1)
                 ->where('rows.data.0.id', $equipment->id)
                 ->where('rows.data.0.href', "/equipment/{$equipment->id}")
@@ -94,15 +94,47 @@ class PlanningTimelineTest extends TestCase
         $this->revokeMaterialPermission($member, 'productions.view');
 
         $this->actingAs($member)
-            ->get(route('planning.index', ['from' => '2026-02-31', 'days' => 10, 'group' => 'production', 'category' => 'x', 'page' => -3]))
+            ->get(route('planning.index', ['from' => '2026-02-31', 'days' => 'x', 'group' => 'production', 'category' => 'x', 'page' => -3]))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('filters.from', '2026-10-19')
-                ->where('filters.days', 14)
+                ->where('filters.from', '2026-09-21')
+                ->where('filters.days', 126)
                 ->where('filters.group', 'category')
                 ->where('filters.category', null)
                 ->where('filters.page', 1)
                 ->where('groups', ['category', 'kit', 'vehicle']));
+    }
+
+    public function test_the_timeline_loads_any_period_up_to_a_bounded_length(): void
+    {
+        $station = $this->createStation();
+        $manager = $this->createStationMember($station, 'manager');
+        $equipment = EquipmentItem::factory()->for($station)->create();
+        $nextYear = $this->reservation($station, $manager, $equipment, 'approved', '2027-09-01 12:00', '2027-09-02 12:00');
+
+        $this->actingAs($manager)
+            ->get(route('planning.index', ['from' => '2026-10-19', 'days' => 400]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('window.days', 400)
+                ->where('window.to', '2027-11-22')
+                ->where('bars.0.reservation_id', $nextYear->id)
+                ->where('bars.0.offset_start', 317.5)
+                ->where('bars.0.offset_end', 318.5)
+                ->reloadOnly(['window', 'bars'], fn (Assert $reload) => $reload
+                    ->has('bars', 1)
+                    ->missing('categories')));
+
+        $this->actingAs($manager)
+            ->get(route('planning.index', ['from' => '2026-10-19', 'days' => 90000]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('window.days', BuildPlanningTimeline::MAX_WINDOW_DAYS)
+                ->has('columns', BuildPlanningTimeline::MAX_WINDOW_DAYS));
+
+        $this->actingAs($manager)
+            ->get(route('planning.index', ['days' => 14]))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('window.from', '2026-10-19')
+                ->where('window.to', '2026-11-01'));
     }
 
     public function test_equipment_rows_are_sorted_by_category_and_filtered(): void

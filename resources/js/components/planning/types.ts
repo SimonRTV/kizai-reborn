@@ -56,12 +56,10 @@ export type PlanningColumn = {
 export type PlanningWindow = {
     from: string;
     to: string;
-    days: 7 | 14 | 28;
+    days: number;
     starts_at: string;
     ends_at: string;
-    previous_from: string;
-    next_from: string;
-    /** Monday of the current week (« Aujourd’hui »). */
+    /** Monday of the current week. */
     current_from: string;
     today: string;
 };
@@ -79,7 +77,7 @@ export type PlanningRowPage = {
 
 export type PlanningFilters = {
     from: string;
-    days: 7 | 14 | 28;
+    days: number;
     group: PlanningGroup;
     category: number | null;
     location: number | null;

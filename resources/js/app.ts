@@ -25,7 +25,13 @@ void createInertiaApp({
         color: '#4B5563',
     },
     defaults: {
-        visitOptions: () => ({ viewTransition: true }),
+        // These options override the ones passed to a visit, so background polls
+        // and reloads must be excluded or they would crossfade the whole page.
+        visitOptions: (_href, options) => ({
+            viewTransition:
+                options.viewTransition ??
+                (!options.async && !options.only?.length),
+        }),
     },
 });
 
