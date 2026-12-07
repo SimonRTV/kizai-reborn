@@ -51,7 +51,7 @@ class CheckoutCartSourceTest extends TestCase
         $this->assertStringContainsString('Rechercher dans', $page);
         $this->assertStringContainsString('lookupHttp.cancel()', $page);
         $this->assertStringContainsString('Saisissez au moins deux caractères.', $page);
-        $this->assertStringContainsString('[0-9a-hjkmnp-tv-z]{26}', $page);
+        $this->assertStringContainsString('parseScanLabel(value, window.location.origin)', $page);
         $this->assertStringNotContainsString('<Head', $page);
     }
 
@@ -61,7 +61,7 @@ class CheckoutCartSourceTest extends TestCase
 
         $this->assertStringContainsString('continuous', $picker);
         $this->assertStringContainsString(':busy="busy"', $picker);
-        $this->assertStringContainsString('url.origin === window.location.origin', $picker);
+        $this->assertStringContainsString('url.origin === origin', $this->source('components/scanning/parseScanLabel.ts'));
         $this->assertStringContainsString('continue_browsing: true', $picker);
         $this->assertStringContainsString('preserveState: true', $picker);
         $this->assertStringContainsString('inCart(kind, id)', $picker);

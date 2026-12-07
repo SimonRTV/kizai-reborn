@@ -124,6 +124,23 @@ class ReservationAvailabilityTest extends TestCase
             ->assertJsonPath('unavailable_kit_ids.0', $kit->id);
     }
 
+    public function test_a_selected_kit_archived_since_the_original_booking_is_reported_as_unavailable(): void
+    {
+        $kit = Kit::factory()->for($this->station)->archived()->create();
+        $kit->equipmentItems()->attach(EquipmentItem::factory()->for($this->station)->create());
+        $startsAt = now()->addWeek();
+
+        $this->actingAs($this->user)->getJson(route('reservations.availability', [
+            'starts_at' => $this->stationLocal($startsAt),
+            'ends_at' => $this->stationLocal($startsAt->addHours(2)),
+            'kit_ids' => [$kit->id],
+        ]))->assertOk()
+            ->assertJsonCount(0, 'kits')
+            ->assertJsonPath('unavailable_kits.0.id', $kit->id)
+            ->assertJsonPath('unavailable_kits.0.reason', 'Ce kit est archivé.')
+            ->assertJsonPath('unavailable_kit_ids', [$kit->id]);
+    }
+
     public function test_availability_validation_is_station_scoped(): void
     {
         $foreignEquipment = EquipmentItem::factory()->create();

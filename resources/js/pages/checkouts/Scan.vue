@@ -1,6 +1,12 @@
 <script setup lang="ts">
-import { Form, Link, usePage } from '@inertiajs/vue3';
-import { AlertTriangle, ArrowLeft, PackageCheck, Truck } from '@lucide/vue';
+import { Form, Link, setLayoutProps, usePage } from '@inertiajs/vue3';
+import {
+    AlertTriangle,
+    ArrowLeft,
+    PackageCheck,
+    RotateCcw,
+    Truck,
+} from '@lucide/vue';
 import { computed } from 'vue';
 import InputError from '@/components/InputError.vue';
 import ReportIssueDialog from '@/components/issues/ReportIssueDialog.vue';
@@ -12,6 +18,10 @@ import {
     storeKit,
 } from '@/actions/App/Http/Controllers/CheckoutCartController';
 import { create as checkoutCreate } from '@/actions/App/Http/Controllers/CheckoutController';
+import {
+    index as reservationsIndex,
+    show as showReservation,
+} from '@/actions/App/Http/Controllers/ReservationController';
 
 type ScanTarget = {
     type: 'equipment' | 'kit';
@@ -24,6 +34,7 @@ type ScanTarget = {
     condition?: string;
     lifecycle_status?: string;
     custody_status?: string;
+    return_reservation_id?: string | null;
     archived_at?: string | null;
     category?: { id: number; name: string } | null;
     current_location?: { id: number; name: string } | null;
@@ -54,10 +65,11 @@ const props = defineProps<{
     requiresStationSwitch: boolean;
 }>();
 
-defineOptions({
-    layout: {
-        breadcrumbs: [{ title: 'Scanner et sortir', href: checkoutCreate() }],
-    },
+const page = usePage();
+setLayoutProps({
+    breadcrumbs: page.props.auth.can.checkout
+        ? [{ title: 'Scanner et sortir', href: checkoutCreate() }]
+        : [{ title: 'Réservations', href: reservationsIndex() }],
 });
 
 /** A fitted item of a van (or of a flight-cased kit) is never carted alone: its whole kit is added instead. */
@@ -83,7 +95,6 @@ const addLabel = computed(() => {
         : `Ajouter ${tag} à la sortie`;
 });
 
-const page = usePage();
 /** Anyone allowed to report a fault can do it straight from the scan, for equipment of the active station. */
 const canReportIssue = computed(
     () =>
@@ -99,7 +110,13 @@ const canReportIssue = computed(
         class="admin-page mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
     >
         <header>
-            <Button as-child variant="ghost" size="sm" class="-ml-3">
+            <Button
+                v-if="page.props.auth.can.checkout"
+                as-child
+                variant="ghost"
+                size="sm"
+                class="-ml-3"
+            >
                 <Link :href="checkoutCreate()">
                     <ArrowLeft class="size-4" />Panier de sortie
                 </Link>
@@ -217,7 +234,7 @@ const canReportIssue = computed(
         </div>
 
         <div
-            v-if="requiresStationSwitch"
+            v-if="requiresStationSwitch && !target.return_reservation_id"
             role="status"
             class="border-kizai-mustard/50 bg-kizai-pale-mustard/15 flex gap-3 rounded-xl border p-4"
         >
@@ -234,7 +251,24 @@ const canReportIssue = computed(
             </div>
         </div>
 
+        <Button
+            v-if="target.return_reservation_id"
+            as-child
+            size="lg"
+            class="min-h-12"
+        >
+            <Link
+                :href="
+                    showReservation.url(target.return_reservation_id, {
+                        query: { return_item: target.id },
+                    }) + '#return-report'
+                "
+            >
+                <RotateCcw class="size-5" />Signaler le retour
+            </Link>
+        </Button>
         <Form
+            v-else
             v-bind="addRoute"
             #default="{ errors, processing }"
             class="grid gap-3"

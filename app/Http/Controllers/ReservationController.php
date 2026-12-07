@@ -250,6 +250,7 @@ class ReservationController extends Controller
 
         return Inertia::render('reservations/Show', [
             'reservation' => $reservation,
+            'returnEquipmentId' => is_string($request->query('return_item')) ? $request->query('return_item') : null,
             'locations' => $station->locations()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'permissions' => [
                 'update' => $user->can('update', $reservation),

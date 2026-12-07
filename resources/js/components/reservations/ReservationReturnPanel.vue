@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { Form } from '@inertiajs/vue3';
-import { RotateCcw } from '@lucide/vue';
-import { computed, reactive, watch } from 'vue';
+import { QrCode, RotateCcw } from '@lucide/vue';
+import { computed, reactive, ref, watch } from 'vue';
 import { store as reportReturn } from '@/actions/App/Http/Controllers/ReservationReturnController';
 import ConditionSelect from '@/components/checkouts/ConditionSelect.vue';
 import { custodyItemError } from '@/components/checkouts/custodyErrors';
 import EvidencePhotoInput from '@/components/checkouts/EvidencePhotoInput.vue';
 import { needsEvidencePhoto } from '@/components/checkouts/evidencePhotos';
 import InputError from '@/components/InputError.vue';
+import MobileQrScanner from '@/components/scanning/MobileQrScanner.vue';
+import { parseScanLabel } from '@/components/scanning/parseScanLabel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -33,6 +35,7 @@ const props = defineProps<{
     reservation: ReservationDetail;
     locations: LocationOption[];
     timezone: string;
+    initialEquipmentId: string | null;
 }>();
 
 const issuedItems = computed(() =>
@@ -41,6 +44,10 @@ const issuedItems = computed(() =>
 const selected = reactive<Record<number, boolean>>({});
 const conditions = reactive<Record<number, EquipmentCondition>>({});
 const returnLocations = reactive<Record<number, number | ''>>({});
+const scanning = ref(false);
+const feedback = ref<{ tone: 'success' | 'error'; message: string } | null>(
+    null,
+);
 
 /** Seed the defaults of lines that appear; lines already being filled in keep the user's choices. */
 watch(
@@ -51,7 +58,7 @@ watch(
                 continue;
             }
 
-            selected[item.id] = true;
+            selected[item.id] = !scanning.value;
             conditions[item.id] = item.equipment_item.condition;
             returnLocations[item.id] =
                 item.equipment_item.current_location_id ?? '';
@@ -63,16 +70,69 @@ const selectedCount = computed(
     () => issuedItems.value.filter((item) => selected[item.id]).length,
 );
 
+function startScanSelection(): void {
+    scanning.value = true;
+    for (const item of issuedItems.value) {
+        selected[item.id] = false;
+    }
+}
+
+function selectScannedEquipment(equipmentId: string): void {
+    const item = issuedItems.value.find(
+        (line) => line.equipment_item_id === equipmentId,
+    );
+    if (!item) {
+        feedback.value = {
+            tone: 'error',
+            message:
+                'Cet appareil ne figure pas parmi les éléments encore sortis de cette réservation.',
+        };
+        return;
+    }
+
+    const label = item.equipment_item.asset_tag;
+    feedback.value = {
+        tone: 'success',
+        message: selected[item.id]
+            ? `${label} est déjà sélectionné.`
+            : `${label} sélectionné pour le retour.`,
+    };
+    selected[item.id] = true;
+}
+
+function scanLabel(value: string): void {
+    const label = parseScanLabel(value, window.location.origin);
+    if (label?.type === 'equipment') {
+        selectScannedEquipment(label.id);
+    } else {
+        feedback.value = {
+            tone: 'error',
+            message: 'Scannez l’étiquette Kizai de chaque appareil.',
+        };
+    }
+}
+
+watch(
+    () => props.initialEquipmentId,
+    (equipmentId) => {
+        if (equipmentId) {
+            startScanSelection();
+            selectScannedEquipment(equipmentId);
+        }
+    },
+    { immediate: true },
+);
+
 /**
- * Ticks or unticks a line; the lines of an indivisible kit (a van's fitted loadout) follow together,
- * as the server refuses to report the return of only part of such a kit (a fitted item that did not come back is
- * declared missing instead).
+ * Manual returns select indivisible kits together. During scanning each physical item is confirmed
+ * separately, and the server checks that the complete kit is accounted for on submission.
  */
 function toggle(item: ReservationItem, isSelected: boolean): void {
     const kit = item.source_kit;
-    const lines = kit?.is_indivisible
-        ? issuedItems.value.filter((line) => line.source_kit_id === kit.id)
-        : [item];
+    const lines =
+        !scanning.value && kit?.is_indivisible
+            ? issuedItems.value.filter((line) => line.source_kit_id === kit.id)
+            : [item];
 
     for (const line of lines) {
         selected[line.id] = isSelected;
@@ -82,6 +142,7 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
 
 <template>
     <section
+        id="return-report"
         class="admin-panel bg-card rounded-xl border p-5 shadow-sm"
         aria-labelledby="return-title"
     >
@@ -104,6 +165,40 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
             :options="{ preserveScroll: true }"
             class="mt-5 grid grid-cols-1 gap-4"
         >
+            <div class="grid gap-3">
+                <template v-if="scanning">
+                    <p class="text-sm">
+                        {{ selectedCount }} sélectionné(s) sur
+                        {{ issuedItems.length }} encore sorti(s). Scannez chaque
+                        appareil ou cochez-le dans la liste.
+                    </p>
+                    <MobileQrScanner
+                        continuous
+                        :busy="processing"
+                        :feedback="feedback"
+                        @decoded="scanLabel"
+                    />
+                    <p
+                        v-if="feedback"
+                        role="status"
+                        class="text-sm"
+                        :class="{
+                            'text-destructive': feedback.tone === 'error',
+                        }"
+                    >
+                        {{ feedback.message }}
+                    </p>
+                </template>
+                <Button
+                    v-else
+                    type="button"
+                    variant="outline"
+                    class="justify-self-start"
+                    @click="startScanSelection"
+                >
+                    <QrCode />Sélectionner par scan
+                </Button>
+            </div>
             <article
                 v-for="item in issuedItems"
                 :key="item.id"
@@ -113,6 +208,7 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
                 <label class="flex items-center gap-3 font-medium">
                     <input
                         :checked="selected[item.id]"
+                        :disabled="processing"
                         type="checkbox"
                         class="accent-kizai-jade size-4"
                         @change="
@@ -129,97 +225,107 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
                         · {{ item.equipment_item.name }}
                     </span>
                 </label>
+                <p
+                    v-if="scanning && item.source_kit?.is_indivisible"
+                    class="text-muted-foreground text-xs"
+                >
+                    {{ item.source_kit.name }} se retourne en entier.
+                    Sélectionnez chaque appareil et déclarez manquant ce qui
+                    n’est pas revenu.
+                </p>
                 <input
                     :disabled="!selected[item.id]"
                     type="hidden"
                     :name="`items[${item.id}][reservation_item_id]`"
                     :value="item.id"
                 />
-                <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-                    <ConditionSelect
-                        :id="`return-${item.id}-condition`"
-                        :name="`items[${item.id}][condition]`"
-                        v-model="conditions[item.id]"
-                        label="État au retour"
+                <div v-show="!scanning || selected[item.id]" class="grid gap-3">
+                    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+                        <ConditionSelect
+                            :id="`return-${item.id}-condition`"
+                            :name="`items[${item.id}][condition]`"
+                            v-model="conditions[item.id]"
+                            label="État au retour"
+                            :disabled="!selected[item.id]"
+                        />
+                        <div class="grid min-w-0 gap-2">
+                            <label
+                                :for="`return-${item.id}-location`"
+                                class="text-sm font-medium"
+                                >Retourné à</label
+                            >
+                            <NativeSelect
+                                :id="`return-${item.id}-location`"
+                                v-model="returnLocations[item.id]"
+                                :disabled="!selected[item.id]"
+                                :required="
+                                    selected[item.id] &&
+                                    conditions[item.id] !== 'missing'
+                                "
+                                :name="`items[${item.id}][location_id]`"
+                                class="min-h-11"
+                            >
+                                <option value="">
+                                    Manquant / aucun emplacement
+                                </option>
+                                <option
+                                    v-for="location in locations"
+                                    :key="location.id"
+                                    :value="location.id"
+                                >
+                                    {{ location.name }}
+                                </option>
+                            </NativeSelect>
+                        </div>
+                        <div class="grid min-w-0 gap-2">
+                            <label
+                                :for="`return-${item.id}-notes`"
+                                class="text-sm font-medium"
+                                >Note de retour obligatoire</label
+                            >
+                            <Input
+                                :id="`return-${item.id}-notes`"
+                                :disabled="!selected[item.id]"
+                                :name="`items[${item.id}][notes]`"
+                                required
+                                maxlength="2000"
+                                placeholder="Comment et où le matériel a été retourné"
+                            />
+                        </div>
+                    </div>
+                    <OdometerInput
+                        v-if="item.equipment_item.vehicle"
+                        :id="`return-${item.id}-odometer`"
+                        :name="`items[${item.id}][odometer_km]`"
+                        label="Kilométrage au retour"
+                        :plate="item.equipment_item.vehicle.plate"
+                        :last-reading="item.equipment_item.vehicle.odometer_km"
                         :disabled="!selected[item.id]"
                     />
-                    <div class="grid min-w-0 gap-2">
-                        <label
-                            :for="`return-${item.id}-location`"
-                            class="text-sm font-medium"
-                            >Retourné à</label
-                        >
-                        <NativeSelect
-                            :id="`return-${item.id}-location`"
-                            v-model="returnLocations[item.id]"
-                            :disabled="!selected[item.id]"
-                            :required="
-                                selected[item.id] &&
-                                conditions[item.id] !== 'missing'
-                            "
-                            :name="`items[${item.id}][location_id]`"
-                            class="min-h-11"
-                        >
-                            <option value="">
-                                Manquant / aucun emplacement
-                            </option>
-                            <option
-                                v-for="location in locations"
-                                :key="location.id"
-                                :value="location.id"
-                            >
-                                {{ location.name }}
-                            </option>
-                        </NativeSelect>
-                    </div>
-                    <div class="grid min-w-0 gap-2">
-                        <label
-                            :for="`return-${item.id}-notes`"
-                            class="text-sm font-medium"
-                            >Note de retour obligatoire</label
-                        >
-                        <Input
-                            :id="`return-${item.id}-notes`"
-                            :disabled="!selected[item.id]"
-                            :name="`items[${item.id}][notes]`"
-                            required
-                            maxlength="2000"
-                            placeholder="Comment et où le matériel a été retourné"
-                        />
-                    </div>
+                    <EvidencePhotoInput
+                        :id="`return-${item.id}-photos`"
+                        :name="`items[${item.id}][photos][]`"
+                        :disabled="!selected[item.id]"
+                        :required="
+                            needsEvidencePhoto(
+                                conditions[item.id],
+                                item.equipment_item.condition,
+                            )
+                        "
+                    />
+                    <InputError
+                        :message="
+                            custodyItemError(errors, item.id, [
+                                'reservation_item_id',
+                                'condition',
+                                'notes',
+                                'location_id',
+                                'photos',
+                                'odometer_km',
+                            ])
+                        "
+                    />
                 </div>
-                <OdometerInput
-                    v-if="item.equipment_item.vehicle"
-                    :id="`return-${item.id}-odometer`"
-                    :name="`items[${item.id}][odometer_km]`"
-                    label="Kilométrage au retour"
-                    :plate="item.equipment_item.vehicle.plate"
-                    :last-reading="item.equipment_item.vehicle.odometer_km"
-                    :disabled="!selected[item.id]"
-                />
-                <EvidencePhotoInput
-                    :id="`return-${item.id}-photos`"
-                    :name="`items[${item.id}][photos][]`"
-                    :disabled="!selected[item.id]"
-                    :required="
-                        needsEvidencePhoto(
-                            conditions[item.id],
-                            item.equipment_item.condition,
-                        )
-                    "
-                />
-                <InputError
-                    :message="
-                        custodyItemError(errors, item.id, [
-                            'reservation_item_id',
-                            'condition',
-                            'notes',
-                            'location_id',
-                            'photos',
-                            'odometer_km',
-                        ])
-                    "
-                />
             </article>
             <InputError :message="errors.items ?? errors.reservation" />
             <Button

@@ -30,6 +30,7 @@ class AddToCartRequest extends FormRequest
         return [
             'replace_station' => ['sometimes', 'boolean'],
             'continue_browsing' => ['sometimes', 'boolean'],
+            'scanned' => ['sometimes', 'boolean'],
         ];
     }
 

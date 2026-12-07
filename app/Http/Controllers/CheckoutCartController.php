@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Checkouts\CheckoutCart;
 use App\Actions\Reservations\IndivisibleKitMembership;
+use App\Enums\EquipmentCustodyStatus;
 use App\Http\Requests\Checkouts\AddToCartRequest;
 use App\Models\EquipmentItem;
 use App\Models\Kit;
@@ -23,6 +24,10 @@ class CheckoutCartController extends Controller
     public function storeEquipment(AddToCartRequest $request, EquipmentItem $equipmentItem, CheckoutCart $checkoutCart, IndivisibleKitMembership $memberships): RedirectResponse
     {
         $this->prepareStation($request, $equipmentItem->station, $checkoutCart);
+        if ($request->boolean('scanned') && $equipmentItem->custody_status === EquipmentCustodyStatus::CheckedOut) {
+            return to_route('scan.equipment.show', $equipmentItem);
+        }
+
         $membership = $memberships->forEquipment($equipmentItem->station, [$equipmentItem->id])[$equipmentItem->id] ?? null;
         $kit = $membership === null ? null : Kit::query()->find($membership['kit_id']);
 

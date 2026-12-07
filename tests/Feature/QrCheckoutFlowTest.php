@@ -136,6 +136,43 @@ class QrCheckoutFlowTest extends TestCase
                 ->where('requiresStationSwitch', false));
     }
 
+    public function test_scanning_issued_gear_opens_a_partial_return_without_changing_the_cart_or_custody(): void
+    {
+        $camera = EquipmentItem::factory()->for($this->station)->checkedOut()->create(['condition' => 'good']);
+        $lens = EquipmentItem::factory()->for($this->station)->checkedOut()->create();
+        $loan = Reservation::factory()->for($this->station)->checkedOut()->create(['responsible_user_id' => $this->trustedMember->id]);
+        $cameraLine = $loan->items()->create(['equipment_item_id' => $camera->id, 'status' => 'issued']);
+        $lensLine = $loan->items()->create(['equipment_item_id' => $lens->id, 'status' => 'issued']);
+
+        $cartItem = EquipmentItem::factory()->for($this->station)->create();
+        $this->actingAs($this->manager)->post(route('checkouts.cart.equipment.store', $cartItem))->assertSessionHasNoErrors();
+        $this->post(route('checkouts.cart.equipment.store', $camera), ['scanned' => true, 'continue_browsing' => true])
+            ->assertRedirect(route('scan.equipment.show', $camera))
+            ->assertSessionHas('qr_checkout.cart.equipment_item_ids', [$cartItem->id]);
+        $this->get(route('scan.equipment.show', $camera))->assertInertia(fn (Assert $page) => $page
+            ->where('target.return_reservation_id', $loan->id));
+        $this->actingAs($this->ordinaryMember)->get(route('scan.equipment.show', $camera))->assertInertia(fn (Assert $page) => $page
+            ->where('target.return_reservation_id', null));
+
+        $this->revokeMaterialPermission($this->trustedMember, ReservationPolicy::CHECKOUTS_CREATE);
+        $this->actingAs($this->trustedMember)->get(route('scan.equipment.show', $camera))->assertInertia(fn (Assert $page) => $page
+            ->where('target.return_reservation_id', $loan->id));
+        $this->get(route('reservations.show', [$loan, 'return_item' => $camera->id]))->assertInertia(fn (Assert $page) => $page
+            ->where('returnEquipmentId', $camera->id)
+            ->where('permissions.return', true));
+        $this->assertSame(ReservationItemStatus::Issued, $cameraLine->refresh()->status);
+        $this->post(route('reservations.returns.store', $loan), ['items' => [[
+            'reservation_item_id' => $cameraLine->id,
+            'condition' => 'good',
+            'location_id' => $this->location->id,
+            'notes' => 'Retour au magasin.',
+        ]]])->assertSessionHasNoErrors();
+        $this->assertSame(ReservationItemStatus::ReturnReported, $cameraLine->refresh()->status);
+        $this->assertSame(ReservationItemStatus::Issued, $lensLine->refresh()->status);
+        $this->actingAs($this->manager)->get(route('scan.equipment.show', $camera))->assertInertia(fn (Assert $page) => $page
+            ->where('target.return_reservation_id', null));
+    }
+
     public function test_scan_pages_require_the_checkout_permission_for_members(): void
     {
         $equipment = EquipmentItem::factory()->for($this->station)->create();

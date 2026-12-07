@@ -8,10 +8,13 @@ use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Models\EquipmentIssue;
 use App\Models\Reservation;
+use App\Models\ReservationItem;
 use App\Models\Station;
 use App\Models\User;
+use App\Policies\ReservationPolicy;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Closure;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
@@ -142,20 +145,27 @@ class SendOperationalReminders
                 $reminderKey = "reservation-return-overdue:{$reservation->id}:{$localDate}";
 
                 $this->sendDueReminder($reservation, true, $reminderKey);
-                $this->notifyManagersOfOverdueReturn($reservation);
+                $this->notifyManagersOfOverdueReturn($reservation, $now);
             });
     }
 
     /**
      * Tell the station managers once per due date that a loan has become overdue.
      */
-    private function notifyManagersOfOverdueReturn(Reservation $reservation): void
+    private function notifyManagersOfOverdueReturn(Reservation $reservation, CarbonInterface $now): void
     {
         $station = $reservation->station;
         $endsAt = $reservation->ends_at->setTimezone($station->timezone)->format('d.m.Y H:i');
         $responsible = $reservation->responsibleUser === null
             ? ''
             : " (responsable : {$reservation->responsibleUser->name})";
+        $message = "Le matériel de « {$reservation->title} »{$responsible} devait être rendu le {$endsAt}.";
+        $pickupDetail = null;
+        $withPickup = function () use ($reservation, $now, $message, &$pickupDetail): string {
+            $pickupDetail ??= $this->nextPickupDetail($reservation, $now);
+
+            return $message.$pickupDetail;
+        };
 
         foreach ($this->stationManagers($station) as $manager) {
             if ($manager->id === $reservation->responsible_user_id) {
@@ -166,12 +176,38 @@ class SendOperationalReminders
                 $manager,
                 $station,
                 'Retour en retard',
-                "Le matériel de « {$reservation->title} »{$responsible} devait être rendu le {$endsAt}.",
+                $manager->can(ReservationPolicy::VIEW) ? $withPickup : $message,
                 $this->reservationPath($reservation),
                 "reservation-overdue-manager:{$reservation->id}:{$reservation->ends_at->getTimestamp()}",
                 ['kind' => 'reservation_overdue_manager', 'reservation_id' => $reservation->id],
             );
         }
+    }
+
+    private function nextPickupDetail(Reservation $overdue, CarbonInterface $now): string
+    {
+        $issuedEquipment = $overdue->items()->select('equipment_item_id')->where('status', ReservationItemStatus::Issued);
+        $next = $overdue->station->reservations()
+            ->where('status', ReservationStatus::Approved)
+            ->where('ends_at', '>', $now)
+            ->withWhereHas('items', fn ($items) => $items
+                ->where('status', ReservationItemStatus::Reserved)
+                ->whereIn('equipment_item_id', $issuedEquipment)
+                ->with('equipmentItem:id,name,asset_tag'))
+            ->orderBy('starts_at')
+            ->orderBy('id')
+            ->first();
+
+        if ($next === null) {
+            return '';
+        }
+
+        $startsAt = $next->starts_at->setTimezone($overdue->station->timezone)->format('d.m.Y H:i');
+        $equipment = $next->items
+            ->map(fn (ReservationItem $line): string => "{$line->equipmentItem->asset_tag} ({$line->equipmentItem->name})")
+            ->sort()->join(', ');
+
+        return " Le retrait de « {$next->title} » est prévu le {$startsAt} avec {$equipment}.";
     }
 
     /**
@@ -310,9 +346,10 @@ class SendOperationalReminders
      *
      * The cache guard prevents duplicates between overlapping runs.
      *
+     * @param  string|(Closure(): string)  $message  Resolve pickup details only when delivering a new reminder.
      * @param  array<string, string|int>  $context
      */
-    private function notifyOnce(User $recipient, Station $station, string $title, string $message, string $actionPath, string $reminderKey, array $context): void
+    private function notifyOnce(User $recipient, Station $station, string $title, string|Closure $message, string $actionPath, string $reminderKey, array $context): void
     {
         if (! $recipient->isActive()) {
             return;
@@ -337,7 +374,7 @@ class SendOperationalReminders
             $recipient,
             self::CATEGORY,
             $title,
-            "[{$station->name}] {$message}",
+            "[{$station->name}] ".value($message),
             $actionPath,
             true,
             ['station_id' => $station->id, 'reminder_key' => $reminderKey, ...$context],

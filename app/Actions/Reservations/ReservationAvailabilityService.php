@@ -115,7 +115,6 @@ class ReservationAvailabilityService
             ->limit(60)
             ->get();
         $selectedKits = $station->kits()
-            ->whereNull('archived_at')
             ->whereIn('id', $data['kit_ids'])
             ->with($kitRelations)
             ->get();
@@ -132,7 +131,7 @@ class ReservationAvailabilityService
 
         // A selected van's loadout leaves its blocked fitted items behind instead of becoming unavailable.
         $loadoutLeftOut = $this->loadouts->forPeriod($station, $selectedKits, $startsAt, $endsAt, $data['reservation_id']);
-        $kitIsAvailable = fn (Kit $kit): bool => $kit->equipmentItems->isNotEmpty()
+        $kitIsAvailable = fn (Kit $kit): bool => $kit->archived_at === null && $kit->equipmentItems->isNotEmpty()
             && $kit->equipmentItems->every(fn (EquipmentItem $equipment): bool => in_array($equipment->id, array_column($loadoutLeftOut[$kit->id] ?? [], 'equipment_item_id'), true)
                 || (! isset($kitOperationalBlockers[$equipment->id]) && ! $blockedKitEquipmentIds->contains($equipment->id)));
         $resultKits = $kits->filter($kitIsAvailable)->map(fn (Kit $kit): array => $this->kitPayload($kit))->values();
@@ -160,7 +159,7 @@ class ReservationAvailabilityService
             ->values();
         $unavailableKits = $selectedKits->reject($kitIsAvailable)->map(fn (Kit $kit): array => [
             ...$this->kitPayload($kit),
-            'reason' => 'Un ou plusieurs éléments du kit sont indisponibles pour cette période.',
+            'reason' => $kit->archived_at !== null ? 'Ce kit est archivé.' : 'Un ou plusieurs éléments du kit sont indisponibles pour cette période.',
         ])->values();
 
         return [

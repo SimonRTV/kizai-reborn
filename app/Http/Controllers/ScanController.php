@@ -4,8 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Actions\Checkouts\CheckoutCart;
 use App\Actions\Reservations\IndivisibleKitMembership;
+use App\Enums\EquipmentCustodyStatus;
+use App\Enums\ReservationItemStatus;
+use App\Enums\ReservationStatus;
 use App\Models\EquipmentItem;
 use App\Models\Kit;
+use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
 use App\Policies\ReservationPolicy;
@@ -21,7 +25,9 @@ class ScanController extends Controller
      */
     public function showEquipment(Request $request, EquipmentItem $equipmentItem, CheckoutCart $checkoutCart, IndivisibleKitMembership $memberships): Response
     {
-        $user = $this->authorizeScan($request, $equipmentItem->station);
+        $user = $this->stationMember($request, $equipmentItem->station);
+        $returnReservation = $this->returnReservation($user, $equipmentItem);
+        abort_unless($returnReservation !== null || $user->can(ReservationPolicy::CHECKOUTS_CREATE), 403);
         $equipmentItem->load(['category:id,name', 'currentLocation:id,name', 'attachments']);
         $membership = $memberships->forEquipment($equipmentItem->station, [$equipmentItem->id])[$equipmentItem->id] ?? null;
 
@@ -35,6 +41,7 @@ class ScanController extends Controller
             'condition' => $equipmentItem->condition->value,
             'lifecycle_status' => $equipmentItem->lifecycle_status->value,
             'custody_status' => $equipmentItem->custody_status->value,
+            'return_reservation_id' => $returnReservation?->id,
             'category' => $equipmentItem->category?->only(['id', 'name']),
             'current_location' => $equipmentItem->currentLocation?->only(['id', 'name']),
             'item_count' => 1,
@@ -50,7 +57,8 @@ class ScanController extends Controller
 
     public function showKit(Request $request, Kit $kit, CheckoutCart $checkoutCart): Response
     {
-        $user = $this->authorizeScan($request, $kit->station);
+        $user = $this->stationMember($request, $kit->station);
+        abort_unless($user->can(ReservationPolicy::CHECKOUTS_CREATE), 403);
         $kit->load([
             'attachments',
             'homeLocation:id,name',
@@ -80,15 +88,27 @@ class ScanController extends Controller
         ]);
     }
 
-    /**
-     * Assets of stations the user does not belong to are hidden (404); members still need the checkout permission.
-     */
-    private function authorizeScan(Request $request, Station $station): User
+    private function returnReservation(User $user, EquipmentItem $equipment): ?Reservation
+    {
+        if ($equipment->custody_status !== EquipmentCustodyStatus::CheckedOut || $user->current_station_id !== $equipment->station_id) {
+            return null;
+        }
+
+        $reservation = $equipment->station->reservations()
+            ->whereIn('status', [ReservationStatus::CheckedOut, ReservationStatus::ReturnPending])
+            ->whereHas('items', fn ($items) => $items->where('equipment_item_id', $equipment->id)->where('status', ReservationItemStatus::Issued))
+            ->first();
+
+        return $reservation !== null && $user->can('returnEquipment', $reservation) && $user->can('view', $reservation)
+            ? $reservation
+            : null;
+    }
+
+    private function stationMember(Request $request, Station $station): User
     {
         $user = $request->user();
 
         abort_unless($user instanceof User && $user->belongsToStation($station), 404);
-        abort_unless($user->can(ReservationPolicy::CHECKOUTS_CREATE), 403);
 
         return $user;
     }

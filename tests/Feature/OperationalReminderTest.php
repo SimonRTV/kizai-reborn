@@ -9,6 +9,7 @@ use App\Models\MaintenancePlan;
 use App\Models\Reservation;
 use App\Models\User;
 use App\Notifications\InboxEmail;
+use App\Policies\ReservationPolicy;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Eloquent\Collection;
@@ -191,6 +192,49 @@ class OperationalReminderTest extends TestCase
         $digest = $this->notificationsOf($manager)->sole();
         $this->assertSame("operations-digest:{$station->id}:2026-08-10", $digest->data['reminder_key']);
         $this->assertStringEndsWith('1 demande à décider.', $digest->data['body']);
+    }
+
+    public function test_manager_overdue_alert_names_the_next_pickup_of_equipment_still_out(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-08-10 09:00:00', 'UTC'));
+        $station = $this->createStation(['timezone' => 'Europe/Zurich']);
+        $manager = $this->createStationMember($station, 'manager');
+        $restricted = $this->createStationMember($station, 'manager');
+        $this->revokeMaterialPermission($restricted, ReservationPolicy::VIEW);
+        $borrower = $this->createStationMember($station);
+        $camera = EquipmentItem::factory()->for($station)->create(['name' => 'Caméra A', 'asset_tag' => 'CAM-A']);
+        $lens = EquipmentItem::factory()->for($station)->create(['asset_tag' => 'LENS-B']);
+        $overdue = Reservation::factory()->for($station)->checkedOut()->create([
+            'responsible_user_id' => $borrower->id, 'starts_at' => now()->subDays(2), 'ends_at' => now()->subDay(),
+        ]);
+        $overdue->items()->create(['equipment_item_id' => $camera->id, 'status' => 'issued']);
+        $overdue->items()->create(['equipment_item_id' => $lens->id, 'status' => 'return_reported']);
+
+        foreach ([
+            ['Expired', 'approved', -2, -1, $camera, 'reserved'],
+            ['Returned lens', 'approved', 0, 1, $lens, 'reserved'],
+            ['Left behind', 'approved', 0, 1, $camera, 'not_issued'],
+            ['Unapproved', 'requested', 1, 2, $camera, 'reserved'],
+            ['Studio B', 'approved', 3, 4, $camera, 'reserved'],
+            ['Later pickup', 'approved', 5, 6, $camera, 'reserved'],
+        ] as [$title, $status, $start, $end, $item, $lineStatus]) {
+            $pickup = Reservation::factory()->for($station)->create([
+                'title' => $title, 'status' => $status, 'starts_at' => now()->addHours($start), 'ends_at' => now()->addHours($end),
+            ]);
+            $pickup->items()->create(['equipment_item_id' => $item->id, 'status' => $lineStatus]);
+            if ($title === 'Studio B') {
+                $pickup->items()->create(['equipment_item_id' => $lens->id, 'status' => 'reserved']);
+            }
+        }
+
+        $reminders = app(SendOperationalReminders::class);
+        $this->assertGreaterThan(0, $reminders->handle(now()));
+        $this->assertSame(0, $reminders->handle(now()));
+        $alert = $this->notificationsOf($manager)->where('data.kind', 'reservation_overdue_manager')->sole();
+        $this->assertStringEndsWith('Le retrait de « Studio B » est prévu le 10.08.2026 14:00 avec CAM-A (Caméra A).', $alert->data['body']);
+        foreach ([$borrower, $restricted] as $recipient) {
+            $this->assertStringNotContainsString('Studio B', $this->notificationsOf($recipient)->sole()->data['body']);
+        }
     }
 
     public function test_digest_summary_agrees_each_count_in_lowercase_french(): void

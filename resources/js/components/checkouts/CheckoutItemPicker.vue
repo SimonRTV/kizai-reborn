@@ -13,6 +13,7 @@ import {
 } from '@/actions/App/Http/Controllers/ScanController';
 import CatalogImage from '@/components/material/CatalogImage.vue';
 import MobileQrScanner from '@/components/scanning/MobileQrScanner.vue';
+import { parseScanLabel } from '@/components/scanning/parseScanLabel';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
@@ -68,13 +69,25 @@ function inCart(kind: CheckoutSource['type'], id: string): boolean {
           );
 }
 
-function addAsset(kind: CheckoutSource['type'], id: string): void {
+function addAsset(
+    kind: CheckoutSource['type'],
+    id: string,
+    scanned = false,
+): void {
     if (props.busy) {
         return;
     }
 
     stationReview.value = null;
-    if (inCart(kind, id)) {
+    if (
+        inCart(kind, id) &&
+        !(
+            scanned &&
+            kind === 'equipment' &&
+            props.cart.items.find((item) => item.id === id)?.custody_status ===
+                'checked_out'
+        )
+    ) {
         scanFeedback.value = {
             tone: 'success',
             message: 'Ce matériel figure déjà dans la liste.',
@@ -93,11 +106,14 @@ function addAsset(kind: CheckoutSource['type'], id: string): void {
     };
 
     router.visit(kind === 'equipment' ? addEquipment(id) : addKit(id), {
-        data: { continue_browsing: true },
+        data: { continue_browsing: true, scanned },
         preserveScroll: true,
         preserveState: true,
         only: ['cart', 'defaults', 'errors'],
-        onSuccess: () => {
+        onSuccess: (page) => {
+            if (page.component === 'checkouts/Scan') {
+                return;
+            }
             const item = props.cart.items.find((entry) => entry.id === id);
             const source =
                 props.cart.sources.find((entry) => entry.id === id) ??
@@ -143,21 +159,10 @@ function addAsset(kind: CheckoutSource['type'], id: string): void {
 /** Only same-origin Kizai equipment and kit labels may add to the cart. */
 function openDecodedUrl(value: string): void {
     stationReview.value = null;
-    try {
-        const url = new URL(value, window.location.origin);
-        const match =
-            /^\/scan\/(equipment|kits)\/([0-9a-hjkmnp-tv-z]{26})\/?$/i.exec(
-                url.pathname,
-            );
-        if (url.origin === window.location.origin && match) {
-            addAsset(
-                match[1].toLowerCase() === 'equipment' ? 'equipment' : 'kit',
-                match[2].toLowerCase(),
-            );
-            return;
-        }
-    } catch {
-        // Malformed and unrelated labels have the same recovery path.
+    const label = parseScanLabel(value, window.location.origin);
+    if (label) {
+        addAsset(label.type, label.id, true);
+        return;
     }
     scanFeedback.value = {
         tone: 'error',

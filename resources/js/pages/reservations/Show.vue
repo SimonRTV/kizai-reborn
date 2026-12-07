@@ -50,6 +50,7 @@ import type { LocationOption, ReservationDetail } from '@/types';
 const props = defineProps<{
     reservation: ReservationDetail;
     locations: LocationOption[];
+    returnEquipmentId: string | null;
     permissions: {
         update: boolean;
         /** Server rule: managers, or the requester/responsible while nothing has been issued. */
@@ -763,6 +764,8 @@ function formatDate(value: string): string {
 
             <ReservationReturnPanel
                 v-if="showsReturn"
+                :key="reservation.id"
+                :initial-equipment-id="returnEquipmentId"
                 :reservation="reservation"
                 :locations="locations"
                 :timezone="timezone"

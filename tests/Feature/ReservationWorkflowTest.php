@@ -114,6 +114,10 @@ class ReservationWorkflowTest extends TestCase
             'status' => 'completed',
         ]);
         $source->items()->create(['equipment_item_id' => $equipment->id]);
+        $kit = Kit::factory()->for($this->station)->create();
+        $kitItem = EquipmentItem::factory()->for($this->station)->create();
+        $kit->equipmentItems()->attach($kitItem);
+        $source->items()->create(['equipment_item_id' => $kitItem->id, 'source_kit_id' => $kit->id, 'source_kit_name' => $kit->name]);
 
         $this->actingAs($this->borrower)
             ->get(route('reservations.create', ['copy' => $source->id]))
@@ -122,11 +126,23 @@ class ReservationWorkflowTest extends TestCase
                 ->component('reservations/Form')
                 ->where('copySource.id', $source->id)
                 ->where('copySource.title', 'Interview récurrente')
-                ->where('copySource.items.0.equipment_item_id', $equipment->id)
+                ->where('copySource.destination', 'Studio 2')
+                ->where('copySource.items', fn (Collection $items): bool => $items->contains('equipment_item_id', $equipment->id) && $items->contains('source_kit_id', $kit->id))
                 ->where('defaults.responsible_user_id', $this->borrower->id)
                 ->where('defaults.starts_at', null)
                 ->where('defaults.ends_at', null)
                 ->etc());
+
+        $startsAt = now($this->station->timezone)->addWeek()->startOfHour();
+        $this->post(route('reservations.store'), [
+            ...$this->reservationPayload($equipment, $this->borrower, $startsAt, $startsAt->addHours(3), $source->title),
+            'destination' => $source->destination, 'kit_ids' => [$kit->id], 'submit' => false,
+        ])->assertSessionHasNoErrors();
+        $copy = Reservation::query()->where('status', ReservationStatus::Draft)->sole();
+        $this->assertSame($source->destination, $copy->destination);
+        $this->assertTrue($startsAt->equalTo($copy->starts_at));
+        $this->assertEqualsCanonicalizing([$equipment->id, $kitItem->id], $copy->items()->pluck('equipment_item_id')->all());
+        $this->assertSame(ReservationStatus::Completed, $source->fresh()?->status);
 
         $otherMember = $this->createStationMember($this->station);
         $otherReservation = Reservation::factory()->for($this->station)->create([
