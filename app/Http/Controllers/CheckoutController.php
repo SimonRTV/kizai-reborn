@@ -7,6 +7,7 @@ use App\Actions\Checkouts\CreateQrCheckout;
 use App\Actions\Productions\SelectableProductions;
 use App\Actions\Reservations\IndivisibleKitMembership;
 use App\Actions\Vehicles\VehicleLoadoutAvailability;
+use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Http\Requests\Checkouts\CheckoutLookupRequest;
 use App\Http\Requests\Checkouts\StoreQrCheckoutRequest;
@@ -46,15 +47,17 @@ class CheckoutController extends Controller
         $canManage = $user->managesStation($station);
         $productions = Gate::allows('viewAny', Production::class) ? $selectableProductions->options($station) : [];
         $submittedProduction = $request->old('production_id', $request->query('production'));
+        $productionId = in_array($submittedProduction, array_column($productions, 'id'), true) ? $submittedProduction : null;
 
         return Inertia::render('checkouts/Create', [
             'cart' => $cart,
             'defaults' => [
                 'ends_at' => $endsAt->format('Y-m-d\TH:i'),
                 'responsible_user_id' => $user->id,
-                'production_id' => in_array($submittedProduction, array_column($productions, 'id'), true) ? $submittedProduction : null,
+                'production_id' => $productionId,
             ],
             'productions' => $productions,
+            'pickups' => fn (): array => $this->pickups($station, $user, $productionId),
             'members' => $canManage
                 ? $station->users()->orderBy('name')->get(['users.id', 'users.name'])
                     ->map(fn (User $member): array => ['id' => $member->id, 'name' => $member->name])
@@ -68,6 +71,46 @@ class CheckoutController extends Controller
             'canPrintLabels' => $user->can('printLabels', EquipmentItem::class),
             'timezone' => $station->timezone,
         ]);
+    }
+
+    /**
+     * @return list<array{id: string, title: string, starts_at: string, responsible: string|null, production: string|null, remaining: int, can_pack: bool}>
+     */
+    private function pickups(Station $station, User $user, ?string $productionId): array
+    {
+        if ($user->cannot('viewAny', Reservation::class)) {
+            return [];
+        }
+
+        $canViewProductions = $user->can('viewAny', Production::class);
+
+        $pickups = $station->reservations()
+            ->awaitingHandover()
+            ->where('ends_at', '>', now())
+            ->when(! $user->managesStation($station), fn (Builder $query) => $query->concerning($user))
+            ->when($productionId !== null, fn (Builder $query) => $query->where('production_id', $productionId))
+            ->with('responsibleUser:id,name')
+            ->when($canViewProductions, fn (Builder $query) => $query->with('production:id,name'))
+            ->withCount(['items as remaining' => fn (Builder $items) => $items->where('status', ReservationItemStatus::Reserved)])
+            ->oldest('starts_at')
+            ->orderBy('id')
+            ->limit(5)
+            ->get()
+            ->map(function (Reservation $reservation) use ($station, $user, $canViewProductions): array {
+                $reservation->setRelation('station', $station);
+
+                return [
+                    'id' => $reservation->id,
+                    'title' => $reservation->title,
+                    'starts_at' => $reservation->starts_at->toIso8601String(),
+                    'responsible' => $reservation->responsibleUser?->name,
+                    'production' => $canViewProductions ? $reservation->production?->name : null,
+                    'remaining' => (int) $reservation->getAttribute('remaining'),
+                    'can_pack' => $user->can('pack', $reservation),
+                ];
+            });
+
+        return array_values($pickups->all());
     }
 
     public function lookup(CheckoutLookupRequest $request, IndivisibleKitMembership $kitMemberships): JsonResponse

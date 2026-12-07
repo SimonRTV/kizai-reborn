@@ -1,106 +1,58 @@
 <script setup lang="ts">
-import { Form, Link, router, useHttp } from '@inertiajs/vue3';
+import { Form, Link, router, useRemember } from '@inertiajs/vue3';
 import {
     AlertCircle,
     AlertTriangle,
     Boxes,
-    Camera,
+    CalendarDays,
+    ClipboardList,
+    MapPin,
+    ScanLine,
     CheckCircle2,
     PackageCheck,
     Printer,
-    Search,
     Trash2,
     X,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import { PageHeader } from '@/components/application';
+import { computed, reactive, ref, watch } from 'vue';
+import { ConfirmationAction, PageHeader } from '@/components/application';
 import ConditionSelect from '@/components/checkouts/ConditionSelect.vue';
 import { custodyItemError } from '@/components/checkouts/custodyErrors';
+import PlannedPickups from '@/components/checkouts/PlannedPickups.vue';
+import type { PlannedPickup } from '@/components/checkouts/PlannedPickups.vue';
 import EvidencePhotoInput from '@/components/checkouts/EvidencePhotoInput.vue';
 import { needsEvidencePhoto } from '@/components/checkouts/evidencePhotos';
 import InputError from '@/components/InputError.vue';
 import CatalogImage from '@/components/material/CatalogImage.vue';
 import StatusBadge from '@/components/material/StatusBadge.vue';
 import ProductionSelect from '@/components/productions/ProductionSelect.vue';
-import MobileQrScanner from '@/components/scanning/MobileQrScanner.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { useInstantItemSearch } from '@/composables/useInstantItemSearch';
 import {
     destroy as clearCart,
     destroyEquipment as removeEquipment,
     destroyKit as removeKit,
-    storeEquipment as addEquipment,
-    storeKit as addKit,
 } from '@/actions/App/Http/Controllers/CheckoutCartController';
 import {
     create,
-    lookup,
     store,
 } from '@/actions/App/Http/Controllers/CheckoutController';
 import { index as qrLabelsIndex } from '@/actions/App/Http/Controllers/QrLabelController';
-import type { EquipmentCondition, ProductionOption } from '@/types';
-
-type CheckoutSource = {
-    type: 'equipment' | 'kit';
-    id: string;
-    asset_tag: string;
-    name: string;
-    image_url: string | null;
-    thumbnail_url: string | null;
-    item_count: number;
-};
-
-type CheckoutItem = {
-    id: string;
-    asset_tag: string;
-    name: string;
-    image_url: string | null;
-    thumbnail_url: string | null;
-    condition: EquipmentCondition;
-    lifecycle_status: string;
-    custody_status: string;
-    category: { id: number; name: string } | null;
-    current_location: { id: number; name: string } | null;
-    source_kit: { id: string; asset_tag: string; name: string } | null;
-    available: boolean;
-    unavailable_reason: string | null;
-    /** A van's fitted item that stays at the depot: the van leaves without it. */
-    left_out: boolean;
-};
-
-type LookupResult = {
-    type: 'equipment' | 'kit';
-    id: string;
-    asset_tag: string;
-    name: string;
-    image_url: string | null;
-    thumbnail_url: string | null;
-    condition?: string;
-    lifecycle_status?: string;
-    custody_status?: string;
-    archived_at?: string | null;
-    item_count?: number;
-};
-
-type LookupResponse = {
-    results: LookupResult[];
-};
+import CheckoutItemPicker from '@/components/checkouts/CheckoutItemPicker.vue';
+import type {
+    CheckoutCart,
+    CheckoutSource,
+    CheckoutItem,
+    EquipmentCondition,
+    ProductionOption,
+} from '@/types';
 
 const props = defineProps<{
-    cart: {
-        station_id: number;
-        sources: CheckoutSource[];
-        items: CheckoutItem[];
-        item_ids: string[];
-        available_item_ids: string[];
-        available_count: number;
-        fingerprint: string;
-    };
+    cart: CheckoutCart;
     defaults: {
         ends_at: string;
         responsible_user_id: number;
@@ -108,6 +60,7 @@ const props = defineProps<{
     };
     /** Productions of the station the checkout may be linked to (empty without the permission to see them). */
     productions: ProductionOption[];
+    pickups: PlannedPickup[];
     members: Array<{ id: number; name: string }>;
     canManage: boolean;
     canCheckoutImmediately: boolean;
@@ -121,20 +74,21 @@ defineOptions({
     },
 });
 
-const scanError = ref<string | null>(null);
-const manualSearch = ref('');
-const lookupResults = ref<LookupResult[]>([]);
-const lookupError = ref<string | null>(null);
-const lookupHttp = useHttp<Record<string, never>, LookupResponse>();
-let activeLookup: Promise<LookupResponse> | null = null;
-let lookupSequence = 0;
-let lastRequestedSearch = '';
-
+const mode = useRemember(
+    ref<'walkup' | 'planned'>('walkup'),
+    `checkout-mode:${props.cart.station_id}`,
+);
+const cartBusy = ref(false);
+const clearDialogOpen = ref(false);
 const availableItems = computed(() =>
     props.cart.items.filter((item) => item.available),
 );
 const unavailableItems = computed(() =>
     props.cart.items.filter((item) => !item.available),
+);
+
+const manifestItems = computed(() =>
+    props.canCheckoutImmediately ? unavailableItems.value : props.cart.items,
 );
 
 /**
@@ -144,163 +98,141 @@ const unavailableItems = computed(() =>
 const responsibleUserId = ref(props.defaults.responsible_user_id);
 const conditions = reactive<Record<string, EquipmentCondition>>({});
 
-/** Choosing a production fills in the destination while it is still empty; it never overwrites what was typed. */
+const confirmed = reactive<Record<string, boolean>>({});
+const confirmedCount = computed(
+    () => availableItems.value.filter((item) => confirmed[item.id]).length,
+);
 const productionId = ref(props.defaults.production_id ?? '');
 const destination = ref('');
+const purpose = ref('');
+const endsAt = ref(props.defaults.ends_at);
+const periodError = ref('');
+const periodChanged = computed(() => endsAt.value !== props.defaults.ends_at);
 
-function prefillFromProduction(): void {
-    const production = props.productions.find(
-        (candidate) => candidate.id === productionId.value,
+watch(
+    () => props.defaults.ends_at,
+    (value, previous) => {
+        if (endsAt.value === previous) {
+            endsAt.value = value;
+        }
+    },
+);
+
+function reviewPeriod(): void {
+    const requested = endsAt.value;
+    periodError.value = '';
+    cartBusy.value = true;
+    router.visit(
+        create({
+            query: {
+                ends_at: requested,
+                production: props.defaults.production_id ?? undefined,
+            },
+        }),
+        {
+            only: ['cart', 'defaults', 'errors'],
+            preserveScroll: true,
+            preserveState: true,
+            replace: true,
+            onSuccess: () => {
+                if (props.defaults.ends_at !== requested) {
+                    periodError.value =
+                        'Choisissez une date de retour dans le futur.';
+                }
+            },
+            onFinish: () => {
+                cartBusy.value = false;
+            },
+        },
     );
-
-    if (production && !destination.value.trim()) {
-        destination.value = [
-            production.location_name,
-            production.location_address,
-        ]
-            .filter(Boolean)
-            .join(', ');
-    }
 }
 
-watch(productionId, prefillFromProduction, { immediate: true });
+const selectedProduction = computed(() =>
+    props.productions.find((entry) => entry.id === productionId.value),
+);
+watch(
+    selectedProduction,
+    (production, previous) => {
+        const location = (entry?: ProductionOption) =>
+            [entry?.location_name, entry?.location_address]
+                .filter(Boolean)
+                .join(', ');
+        if (
+            !destination.value.trim() ||
+            destination.value === location(previous)
+        ) {
+            destination.value = location(production);
+        }
+        if (!purpose.value.trim() || purpose.value === previous?.name) {
+            purpose.value = production?.name ?? '';
+        }
+    },
+    { immediate: true },
+);
 
-/** Server rule: an observed condition that differs from the recorded one must be described in the note. */
 function conditionDiffers(item: CheckoutItem): boolean {
-    return (
-        conditions[item.id] !== undefined &&
-        conditions[item.id] !== item.condition
-    );
+    return conditions[item.id] !== item.condition;
 }
 
-/** Seed the recorded condition of items entering the cart; items already reviewed keep the user's choice. */
+// A removed item or a newly recorded condition needs a fresh physical check.
 watch(
     availableItems,
-    (items) => {
+    (items, previous) => {
+        const recorded = new Map(
+            previous?.map((item) => [item.id, item.condition]),
+        );
+        const present = new Set(items.map((item) => item.id));
+        for (const id of Object.keys(conditions)) {
+            if (!present.has(id)) {
+                delete conditions[id];
+                delete confirmed[id];
+            }
+        }
         for (const item of items) {
-            if (!(item.id in conditions)) {
+            if (recorded.get(item.id) !== item.condition) {
                 conditions[item.id] = item.condition;
+                confirmed[item.id] = false;
             }
         }
     },
     { immediate: true },
 );
 
-/**
- * Only same-origin Kizai asset URLs (`/scan/equipment/{ulid}` or `/scan/kits/{ulid}`) are followed.
- */
-function openDecodedUrl(value: string): void {
-    scanError.value = null;
-
-    try {
-        const url = new URL(value, window.location.origin);
-        const allowedPath =
-            /^\/scan\/(equipment\/[0-9a-hjkmnp-tv-z]{26}|kits\/[0-9a-hjkmnp-tv-z]{26})\/?$/i;
-
-        if (
-            url.origin !== window.location.origin ||
-            !allowedPath.test(url.pathname)
-        ) {
-            scanError.value =
-                'Ce code QR ne correspond pas à du matériel Kizai.';
-
-            return;
-        }
-
-        router.visit(url.pathname);
-    } catch {
-        scanError.value = 'Ce code QR n’a pas pu être lu.';
-    }
-}
-
-async function cancelActiveLookup(): Promise<void> {
-    const request = activeLookup;
-
-    if (!request) {
-        return;
-    }
-
-    activeLookup = null;
-    lookupHttp.cancel();
-    await request.catch(() => undefined);
-}
-
-async function runAssetSearch(
-    showMinimumLengthError = false,
-    force = false,
-): Promise<void> {
-    const search = manualSearch.value.trim();
-    const sequence = ++lookupSequence;
-
-    lookupError.value = null;
-
-    if (search.length < 2) {
-        lastRequestedSearch = '';
-        lookupResults.value = [];
-        await cancelActiveLookup();
-
-        if (sequence === lookupSequence && showMinimumLengthError) {
-            lookupError.value = 'Saisissez au moins deux caractères.';
-        }
-
-        return;
-    }
-
-    if (!force && search === lastRequestedSearch) {
-        return;
-    }
-
-    await cancelActiveLookup();
-
-    if (sequence !== lookupSequence) {
-        return;
-    }
-
-    lastRequestedSearch = search;
-    lookupResults.value = [];
-
-    const request = lookupHttp.submit(
-        lookup({ query: { search } }),
-    ) as Promise<LookupResponse>;
-    activeLookup = request;
-
-    try {
-        const response = await request;
-
-        if (activeLookup === request) {
-            lookupResults.value = response.results;
-        }
-    } catch {
-        if (activeLookup === request) {
-            lastRequestedSearch = '';
-            lookupError.value =
-                'La recherche dans l’inventaire n’a pas pu aboutir.';
-        }
-    } finally {
-        if (activeLookup === request) {
-            activeLookup = null;
+function clearStaleChecks(errors: Record<string, string>): void {
+    if (errors.manifest) {
+        for (const item of availableItems.value) {
+            confirmed[item.id] = false;
         }
     }
-}
-
-async function searchAssets(): Promise<void> {
-    await runAssetSearch(true, true);
-}
-
-function addResult(result: LookupResult): void {
-    router.visit(
-        result.type === 'equipment'
-            ? addEquipment(result.id)
-            : addKit(result.id),
-    );
 }
 
 function removeSource(source: CheckoutSource): void {
+    cartBusy.value = true;
     router.visit(
         source.type === 'equipment'
             ? removeEquipment(source.id)
             : removeKit(source.id),
+        {
+            data: { continue_browsing: true },
+            preserveState: true,
+            preserveScroll: true,
+            only: ['cart', 'defaults', 'errors'],
+            onFinish: () => {
+                cartBusy.value = false;
+            },
+        },
     );
+}
+
+function emptyCart(): void {
+    cartBusy.value = true;
+    router.visit(clearCart(), {
+        preserveState: false,
+        onFinish: () => {
+            cartBusy.value = false;
+            clearDialogOpen.value = false;
+        },
+    });
 }
 
 function displayedStatus(item: CheckoutItem): string {
@@ -310,487 +242,549 @@ function displayedStatus(item: CheckoutItem): string {
 
     return item.available ? item.condition : item.custody_status;
 }
-
-useInstantItemSearch(manualSearch, () => {
-    void runAssetSearch();
-});
-
-onBeforeUnmount(() => {
-    activeLookup = null;
-    lookupHttp.cancel();
-});
 </script>
 
 <template>
     <div
         class="admin-page mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 pb-28 md:p-6 md:pb-12 lg:p-8"
     >
-        <PageHeader
-            title="Scanner et sortir"
-            description="Scannez un matériel individuel ou un kit physique, confirmez son état et enregistrez la remise depuis votre téléphone."
-        >
+        <PageHeader title="Sortie de matériel">
             <template v-if="canPrintLabels" #actions>
-                <Button as-child variant="outline">
-                    <Link :href="qrLabelsIndex()">
-                        <Printer class="size-4" />Imprimer les étiquettes QR
-                    </Link>
+                <Button as-child variant="ghost" size="sm">
+                    <Link :href="qrLabelsIndex()"
+                        ><Printer />Étiquettes QR</Link
+                    >
                 </Button>
             </template>
         </PageHeader>
 
-        <section
-            class="admin-panel bg-card grid gap-4 rounded-xl border p-4 shadow-sm sm:p-5"
+        <fieldset
+            class="grid min-w-0 grid-cols-2 gap-2 sm:gap-3"
+            :disabled="cartBusy"
         >
-            <MobileQrScanner
-                denied-hint="Utilisez la recherche par identifiant."
-                insecure-hint="Utilisez la caméra du téléphone ou la recherche par identifiant."
-                @decoded="openDecodedUrl"
+            <legend class="sr-only">Type de sortie</legend>
+            <label
+                v-for="option in [
+                    {
+                        value: 'walkup',
+                        label: 'Sortie sur place',
+                        icon: ScanLine,
+                    },
+                    {
+                        value: 'planned',
+                        label: 'Sortie planifiée',
+                        icon: CalendarDays,
+                    },
+                ] as const"
+                :key="option.value"
+                class="bg-card hover:bg-muted/40 has-checked:border-primary has-checked:bg-primary/5 has-checked:text-primary has-focus-visible:ring-ring flex min-h-14 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm font-semibold has-focus-visible:ring-2 sm:px-5 sm:text-base"
+            >
+                <input
+                    v-model="mode"
+                    type="radio"
+                    name="checkout-mode"
+                    :value="option.value"
+                    class="sr-only"
+                />
+                <component :is="option.icon" class="size-5 shrink-0" />{{
+                    option.label
+                }}
+            </label>
+        </fieldset>
+
+        <PlannedPickups
+            v-if="mode === 'planned'"
+            :pickups="pickups"
+            :production-id="defaults.production_id"
+            :timezone="timezone"
+        />
+
+        <div v-show="mode === 'walkup'" class="grid min-w-0 gap-5">
+            <CheckoutItemPicker
+                v-if="mode === 'walkup'"
+                :cart="cart"
+                :busy="cartBusy"
+                @adding="cartBusy = $event"
             />
 
-            <div
-                v-if="scanError"
-                role="alert"
-                class="bg-destructive/10 text-destructive flex gap-3 rounded-lg p-3 text-sm"
+            <section
+                v-if="cart.sources.length"
+                class="admin-panel bg-card grid gap-4 rounded-xl border p-4 shadow-sm sm:p-5"
             >
-                <AlertCircle class="mt-0.5 size-4 shrink-0" />{{ scanError }}
-            </div>
-
-            <form
-                class="grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-[1fr_auto]"
-                @submit.prevent="searchAssets"
-            >
-                <label class="relative">
-                    <span class="sr-only"
-                        >Rechercher par identifiant ou nom</span
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="font-semibold">Matériel sélectionné</h2>
+                        <p class="text-muted-foreground text-sm">
+                            {{ cart.available_count }} sur
+                            {{ cart.items.length }} disponibles pour cette
+                            sortie
+                        </p>
+                    </div>
+                    <ConfirmationAction
+                        v-model:open="clearDialogOpen"
+                        title="Vider la liste de sortie ?"
+                        description="Les appareils et les kits sélectionnés seront retirés de cette sortie."
+                        confirm-label="Vider la liste"
+                        :processing="cartBusy"
+                        @confirm="emptyCart"
                     >
-                    <Search
-                        class="text-muted-foreground absolute top-3 left-3 size-4"
-                        aria-hidden="true"
-                    />
-                    <Input
-                        v-model="manualSearch"
-                        class="min-h-11 pl-9"
-                        placeholder="Identifiant ou nom du matériel"
-                    />
-                </label>
-                <Button
-                    type="submit"
-                    variant="outline"
-                    class="min-h-11"
-                    :disabled="lookupHttp.processing"
-                >
-                    <Spinner v-if="lookupHttp.processing" />Rechercher dans
-                    l’inventaire
-                </Button>
-            </form>
-            <p v-if="lookupError" class="text-destructive text-sm">
-                {{ lookupError }}
-            </p>
-            <div
-                v-if="lookupResults.length"
-                class="grid grid-cols-1 gap-2 sm:grid-cols-2"
-            >
-                <button
-                    v-for="result in lookupResults"
-                    :key="`${result.type}-${result.id}`"
-                    type="button"
-                    class="hover:border-primary hover:bg-primary/5 flex min-h-16 items-center justify-between gap-3 rounded-xl border p-3 text-left"
-                    @click="addResult(result)"
-                >
-                    <CatalogImage
-                        :src="result.thumbnail_url ?? result.image_url"
-                        :alt="result.name"
-                        :kind="result.type"
-                        class="size-12 rounded-lg border"
-                    />
-                    <span class="min-w-0 flex-1">
-                        <span
-                            class="text-primary font-mono text-xs font-semibold"
-                            >{{ result.asset_tag }}</span
-                        >
-                        <span class="block truncate font-medium">{{
-                            result.name
-                        }}</span>
-                    </span>
-                </button>
-            </div>
-        </section>
-
-        <section
-            class="admin-panel bg-card overflow-hidden rounded-xl border shadow-sm"
-        >
-            <div class="flex items-center justify-between gap-3 border-b p-5">
-                <div>
-                    <h2 class="font-semibold">Panier de sortie</h2>
-                    <p class="text-muted-foreground mt-1 text-xs">
-                        {{ cart.available_count }} sur {{ cart.items.length }}
-                        éléments suivis disponibles
-                    </p>
+                        <template #trigger>
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                :disabled="cartBusy"
+                                class="min-h-11"
+                                ><Trash2 />Vider</Button
+                            >
+                        </template>
+                    </ConfirmationAction>
                 </div>
-                <Form v-if="cart.sources.length" v-bind="clearCart.form()">
-                    <Button
-                        type="submit"
-                        variant="ghost"
-                        size="sm"
-                        class="text-destructive"
+                <form class="grid min-w-0 gap-2" @submit.prevent="reviewPeriod">
+                    <Label for="ends_at"
+                        >Retour prévu
+                        <span class="text-muted-foreground font-normal"
+                            >({{ timezone }})</span
+                        ></Label
                     >
-                        <Trash2 class="size-4" />Vider
-                    </Button>
-                </Form>
-            </div>
-
-            <div v-if="cart.sources.length" class="bg-muted/20 border-b p-4">
-                <div class="flex flex-wrap gap-2">
-                    <button
-                        v-for="source in cart.sources"
-                        :key="`${source.type}-${source.id}`"
-                        type="button"
-                        class="bg-background flex items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium"
-                        :aria-label="`Retirer ${source.asset_tag}`"
-                        @click="removeSource(source)"
-                    >
-                        <Boxes
-                            v-if="source.type === 'kit'"
-                            class="text-primary size-3.5"
+                    <div class="flex flex-wrap items-center gap-2">
+                        <Input
+                            id="ends_at"
+                            v-model="endsAt"
+                            type="datetime-local"
+                            required
+                            class="min-h-11 sm:w-auto"
+                            :disabled="cartBusy"
+                            @update:model-value="periodError = ''"
                         />
-                        <PackageCheck v-else class="text-primary size-3.5" />
-                        {{ source.asset_tag }} · {{ source.item_count }}
-                        <X class="text-muted-foreground size-3.5" />
-                    </button>
-                </div>
-            </div>
-
-            <div v-if="cart.items.length" class="divide-y">
-                <article
-                    v-for="item in cart.items"
-                    :key="item.id"
-                    class="flex items-start gap-3 p-4 sm:p-5"
-                >
-                    <CatalogImage
-                        :src="item.thumbnail_url ?? item.image_url"
-                        :alt="item.name"
-                        class="size-14 rounded-lg border"
-                    />
-                    <CheckCircle2
-                        v-if="item.available"
-                        class="text-kizai-jade mt-1 size-5 shrink-0"
-                        aria-hidden="true"
-                    />
-                    <AlertTriangle
-                        v-else-if="item.left_out"
-                        class="text-kizai-mustard mt-1 size-5 shrink-0"
-                        aria-hidden="true"
-                    />
-                    <AlertCircle
-                        v-else
-                        class="text-kizai-terracotta mt-1 size-5 shrink-0"
-                        aria-hidden="true"
-                    />
-                    <div class="min-w-0 flex-1">
-                        <div
-                            class="flex flex-wrap items-start justify-between gap-2"
+                        <Button
+                            v-if="periodChanged"
+                            type="submit"
+                            variant="outline"
+                            class="min-h-11"
+                            :disabled="cartBusy"
+                            >Vérifier la disponibilité</Button
                         >
-                            <div class="min-w-0">
+                    </div>
+                    <InputError
+                        :message="periodError || $page.props.errors.ends_at"
+                    />
+                </form>
+                <div>
+                    <div class="flex flex-wrap gap-2">
+                        <button
+                            v-for="source in cart.sources"
+                            :key="`${source.type}-${source.id}`"
+                            type="button"
+                            class="bg-background flex min-h-11 items-center gap-2 rounded-full border px-3 py-2 text-xs font-medium"
+                            :disabled="cartBusy"
+                            :aria-label="`Retirer ${source.name} (${source.asset_tag})`"
+                            @click="removeSource(source)"
+                        >
+                            <Boxes
+                                v-if="source.type === 'kit'"
+                                class="text-primary size-3.5"
+                            />
+                            <PackageCheck
+                                v-else
+                                class="text-primary size-3.5"
+                            />
+                            {{ source.asset_tag
+                            }}<template v-if="source.type === 'kit'">
+                                · {{ source.item_count }} éléments</template
+                            >
+                            <X class="text-muted-foreground size-3.5" />
+                        </button>
+                    </div>
+                </div>
+
+                <div v-if="manifestItems.length" class="divide-y border-t">
+                    <article
+                        v-for="item in manifestItems"
+                        :key="item.id"
+                        class="flex items-start gap-3 p-4 sm:p-5"
+                    >
+                        <CatalogImage
+                            :src="item.thumbnail_url ?? item.image_url"
+                            :alt="item.name"
+                            class="size-14 rounded-lg border"
+                        />
+                        <CheckCircle2
+                            v-if="item.available"
+                            class="text-kizai-jade mt-1 size-5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <AlertTriangle
+                            v-else-if="item.left_out"
+                            class="text-kizai-mustard mt-1 size-5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <AlertCircle
+                            v-else
+                            class="text-kizai-terracotta mt-1 size-5 shrink-0"
+                            aria-hidden="true"
+                        />
+                        <div class="min-w-0 flex-1">
+                            <div
+                                class="flex flex-wrap items-start justify-between gap-2"
+                            >
+                                <div class="min-w-0">
+                                    <p
+                                        class="text-primary font-mono text-xs font-semibold"
+                                    >
+                                        {{ item.asset_tag }}
+                                    </p>
+                                    <p class="truncate font-medium">
+                                        {{ item.name }}
+                                    </p>
+                                    <p
+                                        class="text-muted-foreground mt-1 text-xs"
+                                    >
+                                        {{
+                                            item.source_kit?.name ??
+                                            item.category?.name ??
+                                            'Élément individuel'
+                                        }}
+                                        ·
+                                        {{
+                                            item.current_location?.name ??
+                                            'Aucun emplacement'
+                                        }}
+                                    </p>
+                                </div>
+                                <StatusBadge :value="displayedStatus(item)" />
+                            </div>
+                            <p
+                                v-if="item.unavailable_reason"
+                                class="mt-2 text-sm font-medium"
+                                :class="
+                                    item.left_out
+                                        ? 'text-kizai-mustard'
+                                        : 'text-kizai-terracotta'
+                                "
+                            >
+                                {{ item.unavailable_reason }}
+                            </p>
+                        </div>
+                    </article>
+                </div>
+                <p
+                    v-if="!cart.available_count"
+                    class="text-muted-foreground rounded-lg border border-dashed p-4 text-sm"
+                >
+                    Aucun élément disponible. Vérifiez la date de retour ou
+                    ajoutez un autre matériel.
+                </p>
+            </section>
+            <div
+                v-else
+                class="text-muted-foreground flex items-center gap-3 rounded-xl border border-dashed p-5 text-sm"
+            >
+                <ClipboardList class="size-5 shrink-0" />La liste de sortie est
+                vide.
+            </div>
+            <InputError
+                :message="
+                    $page.props.errors.manifest ??
+                    $page.props.errors.items ??
+                    $page.props.errors.reservation
+                "
+            />
+
+            <Form
+                v-if="cart.available_count"
+                v-bind="store.form()"
+                @start="cartBusy = true"
+                @finish="cartBusy = false"
+                @error="clearStaleChecks"
+                #default="{ errors, processing }"
+                class="admin-panel bg-card grid min-w-0 gap-6 rounded-xl border p-5 shadow-sm sm:p-6"
+            >
+                <input
+                    type="hidden"
+                    name="manifest_fingerprint"
+                    :value="cart.fingerprint"
+                />
+                <input type="hidden" name="ends_at" :value="defaults.ends_at" />
+                <section
+                    v-if="canCheckoutImmediately"
+                    class="grid min-w-0 gap-4"
+                >
+                    <div
+                        class="flex flex-wrap items-baseline justify-between gap-2"
+                    >
+                        <h2 class="text-lg font-semibold">
+                            Vérification du matériel
+                        </h2>
+                        <p
+                            aria-live="polite"
+                            class="text-primary text-sm font-semibold"
+                        >
+                            {{ confirmedCount }} /
+                            {{ cart.available_count }} vérifiés
+                        </p>
+                    </div>
+                    <article
+                        v-for="item in availableItems"
+                        :key="`${item.id}-${item.condition}`"
+                        class="grid min-w-0 gap-3 rounded-xl border p-4"
+                        :class="{ 'border-primary/40': confirmed[item.id] }"
+                    >
+                        <input
+                            type="hidden"
+                            :name="`items[${item.id}][equipment_item_id]`"
+                            :value="item.id"
+                        />
+                        <div class="flex items-start gap-3">
+                            <CatalogImage
+                                :src="item.thumbnail_url ?? item.image_url"
+                                :alt="item.name"
+                                class="size-14 rounded-lg border"
+                            />
+                            <div class="min-w-0 flex-1">
                                 <p
                                     class="text-primary font-mono text-xs font-semibold"
                                 >
                                     {{ item.asset_tag }}
                                 </p>
-                                <p class="truncate font-medium">
+                                <p class="font-semibold wrap-anywhere">
                                     {{ item.name }}
                                 </p>
-                                <p class="text-muted-foreground mt-1 text-xs">
-                                    {{
-                                        item.source_kit?.name ??
-                                        item.category?.name ??
-                                        'Élément individuel'
-                                    }}
-                                    ·
-                                    {{
-                                        item.current_location?.name ??
-                                        'Aucun emplacement'
+                                <p
+                                    v-if="
+                                        item.source_kit || item.current_location
+                                    "
+                                    class="text-muted-foreground mt-1 flex items-center gap-1 text-xs"
+                                >
+                                    <MapPin class="size-3 shrink-0" />{{
+                                        [
+                                            item.source_kit?.name,
+                                            item.current_location?.name,
+                                        ]
+                                            .filter(Boolean)
+                                            .join(' · ')
                                     }}
                                 </p>
                             </div>
-                            <StatusBadge :value="displayedStatus(item)" />
                         </div>
-                        <p
-                            v-if="item.unavailable_reason"
-                            class="mt-2 text-sm font-medium"
-                            :class="
-                                item.left_out
-                                    ? 'text-kizai-mustard'
-                                    : 'text-kizai-terracotta'
-                            "
-                        >
-                            {{ item.unavailable_reason }}
-                        </p>
-                    </div>
-                </article>
-            </div>
-            <div
-                v-else
-                class="text-muted-foreground grid place-items-center gap-3 p-10 text-center"
-            >
-                <Camera class="size-9" aria-hidden="true" />
-                <p>Aucun matériel scanné pour le moment.</p>
-            </div>
-        </section>
-
-        <Form
-            v-if="cart.available_count"
-            v-bind="store.form()"
-            #default="{ errors, processing }"
-            class="admin-panel bg-card grid min-w-0 gap-6 rounded-xl border p-5 shadow-sm sm:p-6"
-        >
-            <input
-                type="hidden"
-                name="manifest_fingerprint"
-                :value="cart.fingerprint"
-            />
-            <section class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div v-if="productions.length" class="grid gap-2 sm:col-span-2">
-                    <Label for="production_id">Production (facultatif)</Label>
-                    <ProductionSelect
-                        id="production_id"
-                        v-model="productionId"
-                        name="production_id"
-                        :productions="productions"
-                    />
-                    <InputError :message="errors.production_id" />
-                </div>
-                <div class="grid gap-2 sm:col-span-2">
-                    <Label for="purpose">Objet</Label>
-                    <Textarea
-                        id="purpose"
-                        name="purpose"
-                        required
-                        rows="3"
-                        placeholder="Production, mission ou motif de la sortie du matériel"
-                    />
-                    <InputError :message="errors.purpose" />
-                </div>
-                <div class="grid gap-2">
-                    <Label for="destination">Destination / plateau</Label>
-                    <Input
-                        id="destination"
-                        v-model="destination"
-                        name="destination"
-                        required
-                        maxlength="1000"
-                        placeholder="Studio 2 ou lieu de tournage"
-                    />
-                    <InputError :message="errors.destination" />
-                </div>
-                <div class="grid gap-2">
-                    <Label for="ends_at">Retour prévu</Label>
-                    <Input
-                        id="ends_at"
-                        name="ends_at"
-                        type="datetime-local"
-                        required
-                        :default-value="defaults.ends_at"
-                    />
-                    <p class="text-muted-foreground text-xs">{{ timezone }}</p>
-                    <InputError :message="errors.ends_at" />
-                </div>
-                <div class="grid gap-2 sm:col-span-2">
-                    <Label for="responsible_user_id"
-                        >Emprunteur responsable</Label
-                    >
-                    <NativeSelect
-                        id="responsible_user_id"
-                        v-model="responsibleUserId"
-                        name="responsible_user_id"
-                        required
-                        class="min-h-11"
-                        :disabled="!canManage"
-                    >
-                        <option
-                            v-for="member in members"
-                            :key="member.id"
-                            :value="member.id"
-                        >
-                            {{ member.name }}
-                        </option>
-                    </NativeSelect>
-                    <input
-                        v-if="!canManage"
-                        type="hidden"
-                        name="responsible_user_id"
-                        :value="defaults.responsible_user_id"
-                    />
-                    <InputError :message="errors.responsible_user_id" />
-                </div>
-            </section>
-
-            <section
-                v-if="canCheckoutImmediately"
-                class="grid min-w-0 gap-4 border-t pt-5"
-            >
-                <div>
-                    <h2 class="font-semibold">Confirmation de l’état</h2>
-                    <p class="text-muted-foreground mt-1 text-xs">
-                        Confirmez chaque élément disponible. Si son état diffère
-                        de celui enregistré, ajoutez une note et une photo (la
-                        note suffit pour un élément manquant).
-                    </p>
-                </div>
-                <article
-                    v-for="item in availableItems"
-                    :key="item.id"
-                    class="grid min-w-0 gap-4 rounded-xl border p-4"
-                >
-                    <input
-                        type="hidden"
-                        :name="`items[${item.id}][equipment_item_id]`"
-                        :value="item.id"
-                    />
-                    <div class="flex items-start justify-between gap-3">
-                        <div class="min-w-0">
-                            <p
-                                class="text-primary font-mono text-xs font-semibold"
-                            >
-                                {{ item.asset_tag }}
-                            </p>
-                            <p class="font-medium">{{ item.name }}</p>
-                        </div>
-                        <StatusBadge :value="item.condition" />
-                    </div>
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                        <ConditionSelect
-                            :id="`checkout-${item.id}-condition`"
-                            v-model="conditions[item.id]"
-                            :name="`items[${item.id}][condition]`"
-                            label="État constaté"
-                        />
-                        <label class="grid min-w-0 gap-2 text-sm font-medium">
-                            Note d’exception
-                            <Input
-                                :name="`items[${item.id}][notes]`"
-                                class="font-normal"
-                                maxlength="2000"
-                                :required="conditionDiffers(item)"
-                                placeholder="Obligatoire uniquement si l’état diffère"
-                            />
-                        </label>
-                    </div>
-                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label
-                            class="bg-muted/50 flex min-h-11 items-start gap-3 rounded-lg p-3 text-sm"
+                            class="bg-muted/50 flex min-h-12 cursor-pointer flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm"
                         >
                             <input
+                                v-model="confirmed[item.id]"
                                 type="checkbox"
                                 :name="`items[${item.id}][condition_confirmed]`"
                                 value="1"
                                 required
-                                class="accent-kizai-jade mt-0.5 size-4"
+                                class="accent-kizai-jade size-5"
                             />
-                            Je confirme l’état de cet élément.
+                            <span
+                                >État vérifié
+                                <span class="sr-only"
+                                    >pour {{ item.name }}</span
+                                ></span
+                            >
+                            <StatusBadge :value="conditions[item.id]" />
                         </label>
                         <label
-                            class="bg-muted/50 flex min-h-11 items-start gap-3 rounded-lg p-3 text-sm"
+                            v-if="conditions[item.id] === 'damaged_usable'"
+                            class="flex min-h-11 items-center gap-2 text-sm"
                         >
-                            <input
-                                type="hidden"
-                                :name="`items[${item.id}][damage_acknowledged]`"
-                                value="0"
-                            />
                             <input
                                 type="checkbox"
                                 :name="`items[${item.id}][damage_acknowledged]`"
                                 value="1"
-                                :required="
-                                    conditions[item.id] === 'damaged_usable'
-                                "
-                                class="accent-kizai-jade mt-0.5 size-4"
+                                required
+                                class="accent-kizai-jade size-5 shrink-0"
                             />
-                            Je reconnais tout dommage utilisable enregistré.
+                            J’ai pris connaissance des dommages sur cet élément.
                         </label>
-                    </div>
-                    <EvidencePhotoInput
-                        :id="`checkout-${item.id}-photos`"
-                        :name="`items[${item.id}][photos][]`"
-                        label="Preuve photo d’un changement ou dommage"
-                        :required="
-                            needsEvidencePhoto(
-                                conditions[item.id],
-                                item.condition,
-                            )
-                        "
-                    />
-                    <InputError
-                        :message="
-                            custodyItemError(errors, item.id, [
-                                'condition_confirmed',
-                                'condition',
-                                'notes',
-                                'photos',
-                                'damage_acknowledged',
-                            ])
-                        "
-                    />
-                </article>
-            </section>
-
-            <div
-                v-else
-                class="border-primary/20 bg-primary/5 rounded-xl border p-4"
-            >
-                <p class="font-semibold">
-                    Remise par un responsable obligatoire
-                </p>
-                <p class="text-muted-foreground mt-1 text-sm">
-                    Une réservation sera créée selon vos autorisations dans la
-                    station. La garde du matériel ne changera pas avant une
-                    remise autorisée.
-                </p>
-            </div>
-
-            <InputError
-                :message="errors.manifest ?? errors.items ?? errors.reservation"
-            />
-            <div
-                class="bg-background/95 fixed inset-x-0 bottom-0 z-20 border-t p-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0"
-            >
-                <div
-                    class="mx-auto flex max-w-5xl items-center justify-between gap-3"
-                >
-                    <div class="hidden text-sm sm:block">
-                        <strong>{{ cart.available_count }}</strong>
-                        <span class="text-muted-foreground">
-                            éléments prêts</span
+                        <details
+                            class="min-w-0"
+                            :open="
+                                conditionDiffers(item) ||
+                                !!custodyItemError(errors, item.id, [
+                                    'condition',
+                                    'notes',
+                                    'photos',
+                                ])
+                            "
                         >
-                    </div>
-                    <Button
-                        type="submit"
-                        size="lg"
-                        class="min-h-12 w-full md:w-auto"
-                        :disabled="processing"
-                    >
-                        <Spinner v-if="processing" />
-                        <PackageCheck v-else class="size-5" />
-                        {{
-                            canCheckoutImmediately
-                                ? 'Confirmer la sortie maintenant'
-                                : 'Demander la réservation'
-                        }}
-                    </Button>
-                </div>
-            </div>
-        </Form>
+                            <summary
+                                class="text-primary w-fit cursor-pointer py-3 text-sm font-medium"
+                            >
+                                Modifier l’état ou ajouter une note ou une photo
+                            </summary>
+                            <div class="grid min-w-0 gap-3 pt-2">
+                                <ConditionSelect
+                                    :id="`checkout-${item.id}-condition`"
+                                    v-model="conditions[item.id]"
+                                    :name="`items[${item.id}][condition]`"
+                                    label="État constaté"
+                                    @update:model-value="
+                                        confirmed[item.id] = false
+                                    "
+                                />
+                                <label class="grid gap-2 text-sm font-medium">
+                                    {{
+                                        conditionDiffers(item)
+                                            ? 'Note sur le changement d’état (obligatoire)'
+                                            : 'Note (facultatif)'
+                                    }}
+                                    <Input
+                                        :name="`items[${item.id}][notes]`"
+                                        class="min-h-11 font-normal"
+                                        maxlength="2000"
+                                        :required="conditionDiffers(item)"
+                                    />
+                                </label>
+                                <EvidencePhotoInput
+                                    :id="`checkout-${item.id}-photos`"
+                                    :name="`items[${item.id}][photos][]`"
+                                    label="Photos de l’élément"
+                                    :required="
+                                        needsEvidencePhoto(
+                                            conditions[item.id],
+                                            item.condition,
+                                        )
+                                    "
+                                />
+                            </div>
+                        </details>
+                        <InputError
+                            :message="
+                                custodyItemError(errors, item.id, [
+                                    'condition_confirmed',
+                                    'condition',
+                                    'notes',
+                                    'photos',
+                                    'damage_acknowledged',
+                                ])
+                            "
+                        />
+                    </article>
+                </section>
 
-        <div
-            v-if="unavailableItems.length && !cart.available_count"
-            class="rounded-xl border border-dashed p-6 text-center"
-        >
-            <p class="font-semibold">
-                Aucun matériel n’est disponible pour une sortie immédiate.
-            </p>
-            <p class="text-muted-foreground mt-1 text-sm">
-                Retirez les sources bloquées ou modifiez la période de sortie,
-                puis réessayez.
-            </p>
+                <div
+                    v-else
+                    class="border-primary/20 bg-primary/5 rounded-xl border p-4"
+                >
+                    <p class="font-semibold">
+                        Remise par un responsable obligatoire
+                    </p>
+                    <p class="text-muted-foreground mt-1 text-sm">
+                        Une réservation sera créée selon vos autorisations dans
+                        la station. La garde du matériel ne changera pas avant
+                        une remise autorisée.
+                    </p>
+                </div>
+
+                <section
+                    class="grid grid-cols-1 gap-4 border-t pt-5 sm:grid-cols-2"
+                >
+                    <h2 class="text-lg font-semibold sm:col-span-2">
+                        Détails de la sortie
+                    </h2>
+                    <div
+                        v-if="productions.length"
+                        class="grid gap-2 sm:col-span-2"
+                    >
+                        <Label for="production_id"
+                            >Production (facultatif)</Label
+                        >
+                        <ProductionSelect
+                            id="production_id"
+                            v-model="productionId"
+                            name="production_id"
+                            :productions="productions"
+                        />
+                        <InputError :message="errors.production_id" />
+                    </div>
+                    <div class="grid gap-2 sm:col-span-2">
+                        <Label for="purpose">Motif de la sortie</Label>
+                        <Textarea
+                            id="purpose"
+                            v-model="purpose"
+                            maxlength="4000"
+                            name="purpose"
+                            required
+                            rows="2"
+                            placeholder="Production, mission ou motif de la sortie du matériel"
+                        />
+                        <InputError :message="errors.purpose" />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="destination">Destination / plateau</Label>
+                        <Input
+                            id="destination"
+                            v-model="destination"
+                            name="destination"
+                            required
+                            maxlength="1000"
+                            placeholder="Studio 2 ou lieu de tournage"
+                        />
+                        <InputError :message="errors.destination" />
+                    </div>
+                    <div class="grid gap-2">
+                        <Label for="responsible_user_id"
+                            >Emprunteur responsable</Label
+                        >
+                        <NativeSelect
+                            id="responsible_user_id"
+                            v-model="responsibleUserId"
+                            name="responsible_user_id"
+                            required
+                            class="min-h-11"
+                            :disabled="!canManage"
+                        >
+                            <option
+                                v-for="member in members"
+                                :key="member.id"
+                                :value="member.id"
+                            >
+                                {{ member.name }}
+                            </option>
+                        </NativeSelect>
+                        <input
+                            v-if="!canManage"
+                            type="hidden"
+                            name="responsible_user_id"
+                            :value="defaults.responsible_user_id"
+                        />
+                        <InputError :message="errors.responsible_user_id" />
+                    </div>
+                </section>
+
+                <div
+                    class="bg-background/95 fixed inset-x-0 bottom-0 z-20 border-t p-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0"
+                >
+                    <div
+                        class="mx-auto flex max-w-5xl items-center justify-between gap-3"
+                    >
+                        <p class="text-muted-foreground text-sm">
+                            {{ cart.available_count }}
+                            {{
+                                cart.available_count === 1
+                                    ? 'élément sélectionné'
+                                    : 'éléments sélectionnés'
+                            }}
+                        </p>
+                        <Button
+                            type="submit"
+                            size="lg"
+                            class="min-h-12 flex-1 sm:flex-none"
+                            :disabled="processing || cartBusy || periodChanged"
+                        >
+                            <Spinner v-if="processing" />
+                            <PackageCheck v-else class="size-5" />
+                            {{
+                                canCheckoutImmediately
+                                    ? 'Enregistrer la sortie'
+                                    : 'Demander la réservation'
+                            }}
+                        </Button>
+                    </div>
+                </div>
+            </Form>
         </div>
     </div>
 </template>

@@ -43,7 +43,7 @@ class CheckoutCartSourceTest extends TestCase
 
     public function test_checkout_page_searches_the_inventory_instantly_and_cancels_stale_lookups(): void
     {
-        $page = $this->source('pages/checkouts/Create.vue');
+        $page = $this->source('components/checkouts/CheckoutItemPicker.vue');
 
         $this->assertStringContainsString('useInstantItemSearch(manualSearch', $page);
         $this->assertStringContainsString('void runAssetSearch();', $page);
@@ -53,6 +53,20 @@ class CheckoutCartSourceTest extends TestCase
         $this->assertStringContainsString('Saisissez au moins deux caractères.', $page);
         $this->assertStringContainsString('[0-9a-hjkmnp-tv-z]{26}', $page);
         $this->assertStringNotContainsString('<Head', $page);
+    }
+
+    public function test_walk_up_scans_keep_the_camera_and_checkout_open_and_offer_station_review(): void
+    {
+        $picker = $this->source('components/checkouts/CheckoutItemPicker.vue');
+
+        $this->assertStringContainsString('continuous', $picker);
+        $this->assertStringContainsString(':busy="busy"', $picker);
+        $this->assertStringContainsString('url.origin === window.location.origin', $picker);
+        $this->assertStringContainsString('continue_browsing: true', $picker);
+        $this->assertStringContainsString('preserveState: true', $picker);
+        $this->assertStringContainsString('inCart(kind, id)', $picker);
+        $this->assertStringContainsString(':href="stationReview"', $picker);
+        $this->assertStringNotContainsString('replace_station: true', $picker);
     }
 
     public function test_custody_panels_post_multipart_forms_and_surface_every_line_error(): void

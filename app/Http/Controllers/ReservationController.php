@@ -79,9 +79,7 @@ class ReservationController extends Controller
                 ->whereIn('status', $openCustodyStatuses)
                 ->whereHas('items', fn (Builder $query) => $query->where('status', ReservationItemStatus::Issued))
                 ->whereBetween('ends_at', [$todayStart, $todayEnd]))
-            ->when($attention === 'handover', fn (Builder $query) => $query
-                ->whereIn('status', [ReservationStatus::Approved, ReservationStatus::CheckedOut])
-                ->whereHas('items', fn (Builder $query) => $query->where('status', ReservationItemStatus::Reserved)))
+            ->when($attention === 'handover', fn (Builder $query) => $query->awaitingHandover())
             ->when($attention === 'inspection', fn (Builder $query) => $query
                 ->whereIn('status', $openCustodyStatuses)
                 ->whereHas('items', fn (Builder $query) => $query->where('status', ReservationItemStatus::ReturnReported)))

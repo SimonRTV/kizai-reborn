@@ -16,7 +16,9 @@ use App\Models\Kit;
 use App\Models\LedgerEntry;
 use App\Models\Location;
 use App\Models\Media;
+use App\Models\Production;
 use App\Models\Reservation;
+use App\Models\ReservationItem;
 use App\Models\Station;
 use App\Models\User;
 use App\Policies\ReservationPolicy;
@@ -316,6 +318,64 @@ class QrCheckoutFlowTest extends TestCase
                 ->has('members', 4)
                 ->where('canManage', true)
                 ->where('canCheckoutImmediately', true));
+    }
+
+    public function test_planned_pickups_show_remaining_equipment_and_respect_station_and_member_visibility(): void
+    {
+        $production = Production::factory()->for($this->station)->create();
+        $line = ReservationItem::factory()->for(EquipmentItem::factory()->for($this->station));
+        $booking = Reservation::factory()->for($this->station)->approved()->has($line, 'items');
+
+        $partial = $booking->checkedOut()->for($production)->for($this->ordinaryMember, 'responsibleUser')->create();
+        ReservationItem::factory()->for($partial)->for(EquipmentItem::factory()->for($this->station))->create(['status' => ReservationItemStatus::Issued]);
+        $other = $booking->for($this->manager, 'responsibleUser')->create();
+        $booking->draft()->create();
+        $booking->create(['starts_at' => now()->subDays(2), 'ends_at' => now()->subDay()]);
+        Reservation::factory()->for($this->station)->approved()->has($line->state(['status' => ReservationItemStatus::Issued]), 'items')->create();
+        Reservation::factory()->approved()->has(ReservationItem::factory(), 'items')->create();
+
+        $this->actingAs($this->manager)->get(route('checkouts.create'))->assertInertia(fn (Assert $page) => $page
+            ->has('pickups', 2)
+            ->where('pickups.0.id', $partial->id)
+            ->where('pickups.0.remaining', 1)
+            ->where('pickups.0.production', $production->name)
+            ->where('pickups.0.responsible', $this->ordinaryMember->name)
+            ->where('pickups.0.can_pack', true)
+            ->where('pickups.1.id', $other->id));
+        $this->get(route('checkouts.create', ['production' => $production->id]))->assertInertia(fn (Assert $page) => $page
+            ->has('pickups', 1)->where('pickups.0.id', $partial->id));
+
+        $this->actingAs($this->ordinaryMember)->get(route('checkouts.create'))->assertInertia(fn (Assert $page) => $page
+            ->has('pickups', 1)->where('pickups.0.id', $partial->id)->where('pickups.0.can_pack', false));
+
+        $this->revokeMaterialPermission($this->ordinaryMember, ReservationPolicy::VIEW);
+        $this->get(route('checkouts.create'))->assertInertia(fn (Assert $page) => $page->has('pickups', 0));
+    }
+
+    public function test_a_walk_up_cart_can_review_a_shorter_period_when_every_item_is_blocked(): void
+    {
+        Carbon::setTestNow(Carbon::parse('2026-12-07 08:00', $this->station->timezone));
+        $equipment = EquipmentItem::factory()->for($this->station)->create();
+        Reservation::factory()->for($this->station)->approved()
+            ->has(ReservationItem::factory()->for($equipment), 'items')
+            ->create(['starts_at' => now()->addHours(4), 'ends_at' => now()->addHours(8)]);
+
+        $this->actingAs($this->manager)
+            ->withSession(['qr_checkout.cart' => $this->cart([$equipment->id])])
+            ->get(route('checkouts.create'))->assertInertia(fn (Assert $page) => $page
+            ->where('cart.available_count', 0)->has('cart.sources', 1));
+
+        $review = route('checkouts.create', ['ends_at' => '2026-12-07T10:00']);
+        $this->get($review)->assertInertia(fn (Assert $page) => $page
+            ->where('defaults.ends_at', '2026-12-07T10:00')
+            ->where('cart.available_item_ids', [$equipment->id]));
+
+        $kit = Kit::factory()->for($this->station)->create();
+        $this->from($review)->post(route('checkouts.cart.kits.store', $kit), ['continue_browsing' => true])
+            ->assertRedirect($review)->assertSessionHasNoErrors();
+        $this->get($review)->assertInertia(fn (Assert $page) => $page
+            ->has('cart.sources', 2)->where('cart.available_item_ids', [$equipment->id]));
+        $this->assertSame(EquipmentCustodyStatus::Available, $equipment->fresh()->custody_status);
     }
 
     public function test_a_manager_can_issue_equipment_immediately_to_another_station_member(): void

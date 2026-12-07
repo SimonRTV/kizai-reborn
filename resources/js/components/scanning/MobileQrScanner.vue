@@ -19,6 +19,8 @@ const props = defineProps<{
      * Without it the camera closes after the first code.
      */
     continuous?: boolean;
+    /** Pause decoding until the current label has been added to the checkout. */
+    busy?: boolean;
     /**
      * Outcome of the last scan, repeated over the camera preview in continuous mode so it is visible
      * without scrolling. Visual only: the page keeps announcing its own status message.
@@ -44,6 +46,10 @@ function vibrate(pattern: number | number[]): void {
 }
 
 function handleDecoded(code: string): void {
+    if (props.busy) {
+        return;
+    }
+
     if (!props.continuous) {
         emit('decoded', code);
         stopScanner();
@@ -151,6 +157,7 @@ onBeforeUnmount(() => {
     <div class="grid gap-3">
         <div class="flex flex-col gap-3 sm:flex-row">
             <Button
+                v-if="!scannerOpen"
                 type="button"
                 size="lg"
                 class="min-h-12 flex-1"
@@ -204,8 +211,11 @@ onBeforeUnmount(() => {
                 class="absolute inset-x-0 bottom-0 grid gap-1 bg-black/70 p-3 text-sm text-white"
                 aria-hidden="true"
             >
+                <p v-if="busy" class="flex items-center gap-2 font-medium">
+                    <Spinner />Ajout en cours…
+                </p>
                 <p
-                    v-if="feedback"
+                    v-else-if="feedback"
                     class="flex items-start gap-2 font-medium"
                     :class="
                         feedback.tone === 'error'
@@ -220,7 +230,7 @@ onBeforeUnmount(() => {
                     <CheckCircle2 v-else class="mt-0.5 size-4 shrink-0" />
                     {{ feedback.message }}
                 </p>
-                <p class="text-xs text-white/80">
+                <p v-if="!busy" class="text-xs text-white/80">
                     {{ scanCount }} code(s) lu(s) · la caméra reste ouverte pour
                     le suivant.
                 </p>

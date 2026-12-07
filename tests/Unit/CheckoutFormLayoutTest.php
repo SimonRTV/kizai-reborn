@@ -28,6 +28,17 @@ class CheckoutFormLayoutTest extends TestCase
         );
     }
 
+    public function test_physical_checks_are_per_item_and_damage_controls_follow_the_observed_condition(): void
+    {
+        $page = (string) file_get_contents(dirname(__DIR__, 2).'/resources/js/pages/checkouts/Create.vue');
+
+        $this->assertStringContainsString('v-model="confirmed[item.id]"', $page);
+        $this->assertStringContainsString(':value="conditions[item.id]"', $page);
+        $this->assertMatchesRegularExpression('/<label\s+v-if="conditions\[item.id\] === \'damaged_usable\'"/', $page);
+        $this->assertMatchesRegularExpression('/<ConditionSelect\b[^>]*@update:model-value="\s*confirmed\[item.id\] = false\s*"/', $page);
+        $this->assertStringContainsString('props.canCheckoutImmediately ? unavailableItems.value : props.cart.items', $page);
+    }
+
     public function test_shared_checkout_controls_can_shrink_and_stay_readable_on_phones(): void
     {
         $root = dirname(__DIR__, 2).'/resources/js/components/';

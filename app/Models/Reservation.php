@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\HandoffMode;
+use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use Carbon\CarbonInterface;
 use Database\Factories\ReservationFactory;
@@ -141,5 +142,15 @@ class Reservation extends Model
         return $query->where(fn (Builder $query) => $query
             ->where('requested_by_id', $user->id)
             ->orWhere('responsible_user_id', $user->id));
+    }
+
+    /**
+     * @param  Builder<Reservation>  $query
+     * @return Builder<Reservation>
+     */
+    public function scopeAwaitingHandover(Builder $query): Builder
+    {
+        return $query->whereIn('status', [ReservationStatus::Approved, ReservationStatus::CheckedOut])
+            ->whereHas('items', fn (Builder $items) => $items->where('status', ReservationItemStatus::Reserved));
     }
 }

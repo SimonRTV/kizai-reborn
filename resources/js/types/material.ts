@@ -223,6 +223,44 @@ export type ConditionReportSummary = {
 
 /* Reservations */
 
+export type CheckoutSource = {
+    type: 'equipment' | 'kit';
+    id: string;
+    asset_tag: string;
+    name: string;
+    image_url: string | null;
+    thumbnail_url: string | null;
+    item_count: number;
+};
+
+export type CheckoutItem = {
+    id: string;
+    asset_tag: string;
+    name: string;
+    image_url: string | null;
+    thumbnail_url: string | null;
+    condition: EquipmentCondition;
+    lifecycle_status: string;
+    custody_status: string;
+    category: { id: number; name: string } | null;
+    current_location: { id: number; name: string } | null;
+    source_kit: { id: string; asset_tag: string; name: string } | null;
+    available: boolean;
+    unavailable_reason: string | null;
+    /** A van's fitted item that stays at the depot: the van leaves without it. */
+    left_out: boolean;
+};
+
+export type CheckoutCart = {
+    station_id: number;
+    sources: CheckoutSource[];
+    items: CheckoutItem[];
+    item_ids: string[];
+    available_item_ids: string[];
+    available_count: number;
+    fingerprint: string;
+};
+
 export type ReservationItem = {
     id: number;
     status: ReservationItemStatus;
