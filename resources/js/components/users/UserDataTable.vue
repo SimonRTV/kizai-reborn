@@ -223,7 +223,7 @@ watch(
                 :disabled="processing"
             />
             <FieldGroup
-                class="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_11rem_11rem_auto] lg:items-end"
+                class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_11rem_11rem_11rem_auto] lg:items-end"
             >
                 <Field class="w-full">
                     <FieldLabel for="user-search" class="sr-only">

@@ -71,7 +71,7 @@ const hasFilters = computed(() =>
         <Form
             v-bind="index.form()"
             #default="{ errors }"
-            class="admin-panel bg-card grid gap-3 rounded-xl border p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[2fr_2fr_1fr_1fr_auto] lg:items-end"
+            class="admin-panel bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-[2fr_2fr_1fr_1fr_auto] lg:items-end"
         >
             <div class="grid gap-2">
                 <Label for="ledger-search">Recherche</Label>

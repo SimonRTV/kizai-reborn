@@ -102,7 +102,7 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
             v-bind="reportReturn.form(reservation.id)"
             #default="{ errors, processing }"
             :options="{ preserveScroll: true }"
-            class="mt-5 grid gap-4"
+            class="mt-5 grid grid-cols-1 gap-4"
         >
             <article
                 v-for="item in issuedItems"
@@ -135,7 +135,7 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
                     :name="`items[${item.id}][reservation_item_id]`"
                     :value="item.id"
                 />
-                <div class="grid gap-3 md:grid-cols-3">
+                <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <ConditionSelect
                         :id="`return-${item.id}-condition`"
                         :name="`items[${item.id}][condition]`"
@@ -224,7 +224,7 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
             <InputError :message="errors.items ?? errors.reservation" />
             <Button
                 type="submit"
-                class="justify-self-start"
+                class="h-auto min-h-9 justify-self-start whitespace-normal"
                 :disabled="processing || selectedCount === 0"
             >
                 <Spinner v-if="processing" />

@@ -69,7 +69,7 @@ function submit(): void {
 </script>
 <template>
     <form class="space-y-6" @submit.prevent="submit">
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field
                 ><FieldLabel for="set-name">Nom du groupe</FieldLabel
                 ><Input
@@ -138,7 +138,7 @@ function submit(): void {
                     /></Button>
                 </div>
             </div>
-            <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field
                     ><FieldLabel :for="`label-${index}`">Libellé</FieldLabel
                     ><Input
@@ -208,7 +208,7 @@ function submit(): void {
             @click="form.fields.push(blank())"
             ><Plus class="size-4" />Ajouter un champ</Button
         >
-        <div class="flex justify-end gap-3">
+        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button
                 type="button"
                 variant="outline"

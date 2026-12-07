@@ -307,7 +307,7 @@ async function copyLink(): Promise<void> {
                         <dt class="text-muted-foreground">Nom du fichier</dt>
                         <dd class="break-all">{{ item.original_name }}</dd>
                         <dt class="text-muted-foreground">Type</dt>
-                        <dd>{{ item.mime_type }}</dd>
+                        <dd class="break-all">{{ item.mime_type }}</dd>
                         <dt class="text-muted-foreground">Accès</dt>
                         <dd>
                             <Badge
@@ -549,7 +549,7 @@ async function copyLink(): Promise<void> {
                                 >
                                 <progress
                                     v-if="replacement.progress"
-                                    class="accent-primary"
+                                    class="accent-primary min-w-0 flex-1"
                                     :value="replacement.progress.percentage"
                                     max="100"
                                     aria-label="Progression du remplacement"

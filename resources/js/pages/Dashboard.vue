@@ -487,7 +487,9 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                     </div>
                 </div>
 
-                <div class="grid gap-4 md:grid-cols-2 2xl:grid-cols-4">
+                <div
+                    class="grid grid-cols-1 gap-4 md:grid-cols-2 2xl:grid-cols-4"
+                >
                     <article
                         class="bg-card overflow-hidden rounded-xl border shadow-sm"
                     >
@@ -868,7 +870,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                         </Link>
                     </Button>
                 </div>
-                <div class="grid gap-4 xl:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
                     <article
                         v-for="block in agendaBlocks"
                         :key="block.key"
@@ -877,7 +879,9 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                         <h3 class="border-b px-5 py-4 font-semibold">
                             {{ block.title }}
                         </h3>
-                        <div class="grid sm:grid-cols-2 sm:divide-x">
+                        <div
+                            class="grid grid-cols-1 sm:grid-cols-2 sm:divide-x"
+                        >
                             <div
                                 v-for="column in block.columns"
                                 :key="column.key"
@@ -1000,7 +1004,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                 </div>
                 <div
                     v-if="managementWorkspace.reservation_conflicts.length"
-                    class="grid gap-4 border-t p-4 xl:grid-cols-2 xl:p-5"
+                    class="grid grid-cols-1 gap-4 border-t p-4 xl:grid-cols-2 xl:p-5"
                 >
                     <article
                         v-for="pair in managementWorkspace.reservation_conflicts"
@@ -1016,7 +1020,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                                 {{ item.asset_tag }}
                             </span>
                         </div>
-                        <div class="grid gap-2 sm:grid-cols-2">
+                        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                             <Link
                                 v-for="reservation in [
                                     pair.reservation,
@@ -1058,7 +1062,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                 </div>
             </section>
 
-            <section class="grid gap-4 xl:grid-cols-3">
+            <section class="grid grid-cols-1 gap-4 xl:grid-cols-3">
                 <article
                     class="bg-card overflow-hidden rounded-xl border shadow-sm xl:col-span-2"
                 >
@@ -1102,7 +1106,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             v-for="reservation in managementWorkspace.checked_out_reservations"
                             :key="reservation.id"
                             :href="reservationShow(reservation)"
-                            class="hover:bg-muted/50 grid gap-3 p-4 transition sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center md:p-5"
+                            class="hover:bg-muted/50 grid grid-cols-1 gap-3 p-4 transition sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center md:p-5"
                         >
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
@@ -1335,7 +1339,9 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                         </Button>
                     </div>
                 </div>
-                <div class="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <div
+                    class="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+                >
                     <div class="bg-muted/60 rounded-lg p-4">
                         <UsersRound class="text-primary size-4" />
                         <p class="mt-3 text-2xl font-semibold tabular-nums">
@@ -1371,7 +1377,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                         </p>
                     </div>
                 </div>
-                <div class="mt-5 grid gap-4 lg:grid-cols-2">
+                <div class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-2">
                     <article class="rounded-lg border p-4">
                         <div class="flex items-start justify-between gap-4">
                             <div>
@@ -1548,7 +1554,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
             </section>
 
             <section
-                class="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.65fr)]"
+                class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.65fr)]"
             >
                 <article
                     class="bg-card overflow-hidden rounded-xl border shadow-sm"
@@ -1586,7 +1592,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             v-for="reservation in memberWorkspace.attention"
                             :key="reservation.id"
                             :href="reservationShow(reservation)"
-                            class="hover:bg-muted/50 grid gap-3 p-4 transition sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:p-5"
+                            class="hover:bg-muted/50 grid grid-cols-1 gap-3 p-4 transition sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center md:p-5"
                         >
                             <div class="min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
@@ -1747,7 +1753,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                 </div>
                 <div
                     v-if="equipmentInCare.length"
-                    class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                    class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
                 >
                     <Link
                         v-for="entry in equipmentInCare"

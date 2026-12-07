@@ -147,7 +147,7 @@ function alignEnd(): void {
                 class="grid gap-6"
             >
                 <section
-                    class="admin-panel bg-card grid gap-5 rounded-xl border p-5 shadow-sm md:grid-cols-2 md:p-7"
+                    class="admin-panel bg-card grid grid-cols-1 gap-5 rounded-xl border p-5 shadow-sm md:grid-cols-2 md:p-7"
                 >
                     <h2 class="text-lg font-semibold md:col-span-2">
                         Identité
@@ -236,7 +236,7 @@ function alignEnd(): void {
                 </section>
 
                 <section
-                    class="admin-panel bg-card grid gap-5 rounded-xl border p-5 shadow-sm md:grid-cols-2 md:p-7"
+                    class="admin-panel bg-card grid grid-cols-1 gap-5 rounded-xl border p-5 shadow-sm md:grid-cols-2 md:p-7"
                 >
                     <h2 class="text-lg font-semibold md:col-span-2">
                         Dates et lieu
@@ -331,7 +331,7 @@ function alignEnd(): void {
                         <li
                             v-for="(row, position) in crew"
                             :key="row.user_id"
-                            class="grid gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center"
+                            class="grid grid-cols-1 gap-3 rounded-lg border p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-center"
                         >
                             <input
                                 type="hidden"
@@ -395,7 +395,7 @@ function alignEnd(): void {
 
                     <div
                         v-if="availableMembers.length"
-                        class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+                        class="grid grid-cols-1 gap-2 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
                     >
                         <div class="grid gap-2">
                             <Label for="crew-member-to-add"

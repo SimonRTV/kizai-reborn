@@ -231,7 +231,7 @@ function optionLabel(option: FilterOption): string {
             </PageHeader>
 
             <form
-                class="admin-panel bg-card grid gap-3 rounded-xl border p-4 shadow-sm md:grid-cols-[minmax(14rem,1fr)_repeat(4,minmax(0,0.55fr))_auto]"
+                class="admin-panel bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-sm md:grid-cols-[minmax(14rem,1fr)_repeat(4,minmax(0,0.55fr))_auto]"
                 @submit.prevent="applyFilters"
             >
                 <label class="relative">
@@ -417,7 +417,7 @@ function optionLabel(option: FilterOption): string {
             </div>
             <div
                 v-else-if="equipment.data.length"
-                class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
             >
                 <article
                     v-for="item in equipment.data"

@@ -72,10 +72,7 @@ watch(
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent
-            v-if="reservation"
-            class="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
-        >
+        <DialogContent v-if="reservation" class="sm:max-w-2xl">
             <DialogHeader>
                 <div class="flex flex-wrap items-center gap-2 pr-8">
                     <DialogTitle>{{ reservation.title }}</DialogTitle>
@@ -87,9 +84,9 @@ watch(
                 </DialogDescription>
             </DialogHeader>
 
-            <div class="grid gap-4">
+            <div class="grid grid-cols-1 gap-4 wrap-anywhere">
                 <div
-                    class="bg-muted/35 grid gap-3 rounded-lg border p-4 sm:grid-cols-2"
+                    class="bg-muted/35 grid grid-cols-1 gap-3 rounded-lg border p-4 sm:grid-cols-2"
                 >
                     <div class="flex gap-3">
                         <CalendarDays

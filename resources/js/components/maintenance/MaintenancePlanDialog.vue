@@ -227,7 +227,7 @@ function submit(): void {
                 {{ triggerLabel ?? (isEditing ? 'Modifier' : 'Nouveau plan') }}
             </Button>
         </AlertDialogTrigger>
-        <AlertDialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <AlertDialogContent class="sm:max-w-xl">
             <form class="grid gap-4" @submit.prevent="submit">
                 <AlertDialogHeader>
                     <AlertDialogTitle>
@@ -357,7 +357,7 @@ function submit(): void {
                     <InputError :message="errors.name" />
                 </div>
 
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="plan-interval-months">
                             Tous les (mois)

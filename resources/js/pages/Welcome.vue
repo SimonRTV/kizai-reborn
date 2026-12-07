@@ -54,7 +54,7 @@ const workflowSteps = [
                     class="bg-primary/8 pointer-events-none absolute -top-24 left-1/2 size-96 -translate-x-1/2 rounded-full blur-3xl"
                 />
                 <div
-                    class="mx-auto grid max-w-7xl items-center gap-16 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[1.05fr_0.95fr] lg:px-10 lg:py-32"
+                    class="mx-auto grid max-w-7xl grid-cols-1 items-center gap-16 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[1.05fr_0.95fr] lg:px-10 lg:py-32"
                 >
                     <div class="flex max-w-3xl flex-col items-start gap-7">
                         <Badge variant="secondary">
@@ -267,7 +267,7 @@ const workflowSteps = [
                         </p>
                     </div>
 
-                    <div class="grid gap-5 md:grid-cols-3">
+                    <div class="grid grid-cols-1 gap-5 md:grid-cols-3">
                         <Card id="simple-workflows" class="h-full scroll-mt-24">
                             <CardHeader>
                                 <span
@@ -350,7 +350,7 @@ const workflowSteps = [
                 class="scroll-mt-24"
             >
                 <div
-                    class="mx-auto grid max-w-7xl gap-14 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[0.8fr_1.2fr] lg:px-10"
+                    class="mx-auto grid max-w-7xl grid-cols-1 gap-14 px-5 py-20 sm:px-8 sm:py-28 lg:grid-cols-[0.8fr_1.2fr] lg:px-10"
                 >
                     <div
                         class="flex max-w-lg flex-col gap-5 lg:sticky lg:top-28 lg:self-start"
@@ -377,7 +377,7 @@ const workflowSteps = [
                         <li
                             v-for="step in workflowSteps"
                             :key="step.number"
-                            class="border-border/70 grid gap-5 rounded-2xl border p-6 sm:grid-cols-[auto_1fr] sm:p-8"
+                            class="border-border/70 grid grid-cols-1 gap-5 rounded-2xl border p-6 sm:grid-cols-[auto_1fr] sm:p-8"
                         >
                             <span
                                 class="bg-primary text-primary-foreground flex size-12 items-center justify-center rounded-full font-mono text-sm font-semibold"

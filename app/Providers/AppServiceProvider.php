@@ -78,7 +78,7 @@ class AppServiceProvider extends ServiceProvider
             ->twitter(card: TwitterCard::Summary));
 
         Head::inertiaGlobals(fn (HeadBuilder $head) => $head
-            ->viewport('width=device-width, initial-scale=1')
+            ->viewport('width=device-width, initial-scale=1, interactive-widget=resizes-content')
             ->applicationName($appName)
             ->colorScheme('light dark')
             ->appleWebAppTitle($appName));

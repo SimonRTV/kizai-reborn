@@ -188,7 +188,7 @@ function fittedError(errors: Record<string, string>): string | undefined {
                     <h2 id="vehicle-profile-title" class="font-semibold">
                         Fiche du véhicule
                     </h2>
-                    <div class="grid gap-5 md:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="plate">Plaque</Label>
                             <Input
@@ -411,7 +411,7 @@ function fittedError(errors: Record<string, string>): string | undefined {
                         :current-url="vehicle?.chassis.image_url"
                         :error="errors.image"
                     />
-                    <div class="grid gap-5 md:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="asset_tag">Identifiant d’actif</Label>
                             <Input
@@ -550,7 +550,7 @@ function fittedError(errors: Record<string, string>): string | undefined {
                         aria-label="Filtrer le matériel à installer"
                     />
                     <div
-                        class="grid max-h-96 gap-2 overflow-y-auto rounded-lg border p-3 sm:grid-cols-2"
+                        class="grid max-h-96 grid-cols-1 gap-2 overflow-y-auto rounded-lg border p-3 sm:grid-cols-2"
                     >
                         <label
                             v-for="item in visibleEquipment"

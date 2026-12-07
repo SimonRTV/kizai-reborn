@@ -17,7 +17,7 @@ defineProps<{
 
 <template>
     <Card class="admin-form gap-0 overflow-hidden py-0">
-        <div class="grid lg:grid-cols-[190px_minmax(0,1fr)]">
+        <div class="grid grid-cols-1 lg:grid-cols-[190px_minmax(0,1fr)]">
             <CardHeader class="bg-muted/35 flex flex-col items-start gap-3 p-6">
                 <p class="admin-eyebrow">Configuration</p>
                 <CardTitle class="leading-snug">{{ title }}</CardTitle>

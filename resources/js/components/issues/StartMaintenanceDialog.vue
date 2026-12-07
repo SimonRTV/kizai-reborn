@@ -137,7 +137,7 @@ watch(open, (isOpen) => {
                     <Wrench class="size-4" />{{ label }}
                 </Button>
             </AlertDialogTrigger>
-            <AlertDialogContent class="max-h-[90vh] overflow-y-auto">
+            <AlertDialogContent>
                 <Form
                     v-bind="EquipmentMaintenanceController.form(equipmentItem)"
                     #default="{ errors, processing }"
@@ -228,7 +228,7 @@ watch(open, (isOpen) => {
                             "
                         />
                     </div>
-                    <div class="grid gap-4 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                         <div class="grid gap-2">
                             <Label
                                 :for="`maintenance-expected-${equipmentItem.id}`"

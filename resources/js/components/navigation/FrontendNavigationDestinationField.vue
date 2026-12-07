@@ -139,7 +139,10 @@ function pick(destination: FrontendNavigationDestination): void {
                         <ChevronDown data-icon="inline-end" />
                     </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" class="max-h-80 w-72">
+                <DropdownMenuContent
+                    align="end"
+                    class="max-h-[min(20rem,var(--reka-dropdown-menu-content-available-height))] w-72"
+                >
                     <DropdownMenuItem @select="pick(destinations.home)">
                         <House />
                         {{ destinations.home.label }}

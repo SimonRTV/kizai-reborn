@@ -281,7 +281,7 @@ function formatDate(value: string): string {
             </section>
 
             <section
-                class="bg-card grid gap-4 rounded-xl border p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
+                class="bg-card grid grid-cols-1 gap-4 rounded-xl border p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
             >
                 <div>
                     <p
@@ -501,7 +501,7 @@ function formatDate(value: string): string {
                 </div>
                 <div
                     v-if="conflicts.length"
-                    class="grid gap-3 border-t p-4 md:grid-cols-2 md:p-5"
+                    class="grid grid-cols-1 gap-3 border-t p-4 md:grid-cols-2 md:p-5"
                 >
                     <article
                         v-for="conflict in conflicts"
@@ -698,12 +698,12 @@ function formatDate(value: string): string {
 
             <section
                 v-if="permissions.approve && reservation.status === 'requested'"
-                class="border-primary/25 bg-primary/5 grid gap-4 rounded-xl border p-5 md:grid-cols-2"
+                class="border-primary/25 bg-primary/5 grid grid-cols-1 gap-4 rounded-xl border p-5 md:grid-cols-2"
             >
                 <Form
                     v-bind="approve.form(reservation)"
                     #default="{ errors, processing }"
-                    class="grid gap-3"
+                    class="grid min-w-0 grid-cols-1 gap-3"
                 >
                     <h2 class="font-semibold">Approuver la réservation</h2>
                     <Input
@@ -717,7 +717,11 @@ function formatDate(value: string): string {
                             errors.reservation
                         "
                     />
-                    <Button type="submit" :disabled="processing">
+                    <Button
+                        type="submit"
+                        class="h-auto min-h-9 whitespace-normal"
+                        :disabled="processing"
+                    >
                         <Spinner v-if="processing" />
                         <Check v-else class="size-4" />Approuver et bloquer la
                         disponibilité
@@ -726,7 +730,7 @@ function formatDate(value: string): string {
                 <Form
                     v-bind="reject.form(reservation)"
                     #default="{ errors, processing }"
-                    class="grid gap-3"
+                    class="grid min-w-0 grid-cols-1 gap-3"
                 >
                     <h2 class="font-semibold">Refuser la demande</h2>
                     <Input

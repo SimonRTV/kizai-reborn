@@ -210,7 +210,7 @@ onUnmounted(() => {
 <template>
     <Dialog v-model:open="open">
         <DialogContent
-            class="flex max-h-[90vh] flex-col gap-4 overflow-hidden sm:max-w-5xl"
+            class="flex flex-col gap-4 sm:max-w-5xl lg:overflow-hidden"
         >
             <DialogHeader
                 ><DialogTitle>Choisir un fichier</DialogTitle
@@ -220,9 +220,9 @@ onUnmounted(() => {
                 ></DialogHeader
             >
             <div
-                class="grid min-h-0 flex-1 gap-4 lg:grid-cols-[14rem_minmax(0,1fr)]"
+                class="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[14rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]"
             >
-                <aside class="flex min-h-0 min-w-0 flex-col gap-2">
+                <aside class="flex min-w-0 flex-col gap-2 lg:min-h-0">
                     <Button
                         variant="outline"
                         class="justify-between lg:hidden"
@@ -271,7 +271,7 @@ onUnmounted(() => {
                 </aside>
 
                 <section
-                    class="flex min-h-0 min-w-0 flex-col gap-3"
+                    class="flex min-w-0 flex-col gap-3 lg:min-h-0"
                     aria-label="Fichiers"
                 >
                     <div class="flex flex-wrap items-center gap-2">
@@ -338,7 +338,7 @@ onUnmounted(() => {
                     <nav
                         v-if="folderTrail.length"
                         aria-label="Emplacement"
-                        class="text-muted-foreground flex flex-wrap items-center gap-1 text-sm"
+                        class="text-muted-foreground flex flex-wrap items-center gap-1 text-sm wrap-anywhere"
                     >
                         <button
                             type="button"
@@ -377,7 +377,7 @@ onUnmounted(() => {
                         {{ error }}
                     </p>
 
-                    <div class="min-h-0 flex-1 overflow-y-auto">
+                    <div class="lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                         <div
                             v-if="http.processing && !results"
                             class="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4"

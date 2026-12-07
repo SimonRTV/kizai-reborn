@@ -184,7 +184,7 @@ function revokeInvitation(): void {
 
             <div
                 v-if="canManageLocations || canManageCategories"
-                class="grid gap-6 lg:grid-cols-2"
+                class="grid grid-cols-1 gap-6 lg:grid-cols-2"
             >
                 <StationLocationsPanel
                     v-if="canManageLocations"

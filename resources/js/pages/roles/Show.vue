@@ -176,7 +176,7 @@ setLayoutProps({
                 </AlertDescription>
             </Alert>
 
-            <div class="grid gap-6 lg:grid-cols-2">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <Card>
                     <CardHeader>
                         <CardTitle>Autorisations</CardTitle>
@@ -296,7 +296,9 @@ setLayoutProps({
                             Dates de création et de dernière modification.
                         </CardDescription>
                     </CardHeader>
-                    <CardContent class="grid gap-4 text-sm sm:grid-cols-2">
+                    <CardContent
+                        class="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2"
+                    >
                         <div class="flex flex-col gap-1">
                             <span class="text-muted-foreground">Création</span>
                             <span class="font-medium">

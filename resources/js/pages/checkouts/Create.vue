@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
             </div>
 
             <form
-                class="grid gap-3 border-t pt-4 sm:grid-cols-[1fr_auto]"
+                class="grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-[1fr_auto]"
                 @submit.prevent="searchAssets"
             >
                 <label class="relative">
@@ -386,7 +386,10 @@ onBeforeUnmount(() => {
             <p v-if="lookupError" class="text-destructive text-sm">
                 {{ lookupError }}
             </p>
-            <div v-if="lookupResults.length" class="grid gap-2 sm:grid-cols-2">
+            <div
+                v-if="lookupResults.length"
+                class="grid grid-cols-1 gap-2 sm:grid-cols-2"
+            >
                 <button
                     v-for="result in lookupResults"
                     :key="`${result.type}-${result.id}`"
@@ -545,7 +548,7 @@ onBeforeUnmount(() => {
                 name="manifest_fingerprint"
                 :value="cart.fingerprint"
             />
-            <section class="grid gap-4 sm:grid-cols-2">
+            <section class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div v-if="productions.length" class="grid gap-2 sm:col-span-2">
                     <Label for="production_id">Production (facultatif)</Label>
                     <ProductionSelect
@@ -654,7 +657,7 @@ onBeforeUnmount(() => {
                         </div>
                         <StatusBadge :value="item.condition" />
                     </div>
-                    <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <ConditionSelect
                             :id="`checkout-${item.id}-condition`"
                             v-model="conditions[item.id]"
@@ -672,7 +675,7 @@ onBeforeUnmount(() => {
                             />
                         </label>
                     </div>
-                    <div class="grid gap-3 sm:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label
                             class="bg-muted/50 flex min-h-11 items-start gap-3 rounded-lg p-3 text-sm"
                         >

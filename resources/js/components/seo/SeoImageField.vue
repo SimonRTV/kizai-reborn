@@ -176,7 +176,9 @@ onBeforeUnmount(clearPreview);
 
 <template>
     <div class="flex flex-col gap-4">
-        <div class="grid gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]">
+        <div
+            class="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,240px)_minmax(0,1fr)]"
+        >
             <div
                 class="bg-muted relative self-start overflow-hidden rounded-lg border"
                 :class="{ 'opacity-60': upload.processing }"

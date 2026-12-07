@@ -258,7 +258,9 @@ function cancel(): void {
                 >
                 <CardContent>
                     <form class="flex flex-col gap-6" @submit.prevent="preview">
-                        <FieldGroup class="grid gap-4 md:grid-cols-2">
+                        <FieldGroup
+                            class="grid grid-cols-1 gap-4 md:grid-cols-2"
+                        >
                             <Field v-for="field in fields" :key="field.key">
                                 <FieldLabel :for="`mapping-${field.key}`"
                                     >{{ field.label }}

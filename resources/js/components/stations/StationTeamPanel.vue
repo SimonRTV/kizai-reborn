@@ -72,7 +72,7 @@ const invitationGroups = computed(() =>
             v-slot="{ errors, processing }"
             :options="{ preserveScroll: true }"
             reset-on-success
-            class="bg-muted/30 mt-5 grid gap-3 rounded-lg border p-4 md:grid-cols-5"
+            class="bg-muted/30 mt-5 grid grid-cols-1 gap-3 rounded-lg border p-4 md:grid-cols-5"
         >
             <div class="grid gap-2 md:col-span-2">
                 <Label for="invitation-email">Invitation par e-mail</Label>
@@ -154,7 +154,7 @@ const invitationGroups = computed(() =>
             class="mt-5 border-t pt-5"
         >
             <h3 class="text-sm font-semibold">{{ group.title }}</h3>
-            <div class="mt-3 grid gap-2">
+            <div class="mt-3 grid grid-cols-1 gap-2">
                 <StationInvitationRow
                     v-for="invitation in group.invitations"
                     :key="invitation.id"

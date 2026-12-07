@@ -208,7 +208,9 @@ function restore(): void {
                 <AlertDescription>{{ errors.kit }}</AlertDescription>
             </Alert>
 
-            <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <section
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            >
                 <CatalogImage
                     :src="kit.image_url"
                     :alt="kit.name"

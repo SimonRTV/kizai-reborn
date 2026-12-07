@@ -351,7 +351,7 @@ function period(reservation: VehicleReservationSummary): string {
 
             <!-- Fiche -->
             <section
-                class="grid gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_auto]"
+                class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,18rem)_minmax(0,1fr)_auto]"
                 aria-labelledby="vehicle-profile-title"
             >
                 <h2 id="vehicle-profile-title" class="sr-only">
@@ -365,7 +365,7 @@ function period(reservation: VehicleReservationSummary): string {
                 <div
                     class="admin-panel bg-card rounded-xl border p-5 shadow-sm"
                 >
-                    <dl class="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+                    <dl class="grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2">
                         <div v-for="fact in facts" :key="fact.label">
                             <dt
                                 class="admin-eyebrow text-muted-foreground text-xs font-semibold uppercase"
@@ -665,7 +665,7 @@ function period(reservation: VehicleReservationSummary): string {
                 />
             </section>
 
-            <div class="grid gap-6 lg:grid-cols-2">
+            <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
                 <!-- Entretien -->
                 <section
                     class="admin-panel bg-card rounded-xl border p-5 shadow-sm md:p-6"

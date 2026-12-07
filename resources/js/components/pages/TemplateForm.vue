@@ -129,7 +129,7 @@ function submit(): void {
                 </div>
             </div>
         </div>
-        <div class="flex justify-end gap-3">
+        <div class="flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
             <Button
                 type="button"
                 variant="outline"

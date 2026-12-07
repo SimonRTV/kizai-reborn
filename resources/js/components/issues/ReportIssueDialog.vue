@@ -55,12 +55,12 @@ const types = [
                 :variant="variant"
                 :size="size"
                 class="min-h-11"
-                :class="{ 'w-full': block }"
+                :class="block ? 'w-full' : 'sm:min-h-9'"
             >
                 <MessageSquareWarning class="size-4" />Signaler un problème
             </Button>
         </AlertDialogTrigger>
-        <AlertDialogContent class="max-h-[90vh] overflow-y-auto">
+        <AlertDialogContent>
             <Form
                 v-bind="reportIssue.form(equipmentItem)"
                 #default="{ errors, processing }"

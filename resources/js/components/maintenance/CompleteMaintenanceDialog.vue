@@ -51,7 +51,7 @@ function costValue(cents: number | null | undefined): string {
                 <CircleCheck class="size-4" />Marquer comme fait
             </Button>
         </AlertDialogTrigger>
-        <AlertDialogContent class="max-h-[90vh] overflow-y-auto">
+        <AlertDialogContent>
             <Form
                 v-bind="completeIssue.form(issue.id)"
                 #default="{ errors, processing }"
@@ -84,7 +84,7 @@ function costValue(cents: number | null | undefined): string {
                         :message="errors.resolution_notes ?? errors.issue"
                     />
                 </div>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label :for="`complete-vendor-${issue.id}`">
                             Prestataire (facultatif)

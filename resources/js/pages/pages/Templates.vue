@@ -131,7 +131,10 @@ function remove(): void {
         >
             {{ error }}
         </p>
-        <div v-if="tab === 'templates'" class="grid gap-4 md:grid-cols-2">
+        <div
+            v-if="tab === 'templates'"
+            class="grid grid-cols-1 gap-4 md:grid-cols-2"
+        >
             <div
                 v-if="!templates.length"
                 class="text-muted-foreground rounded-xl border border-dashed p-10 text-center md:col-span-2"
@@ -203,7 +206,7 @@ function remove(): void {
                 </p>
             </article>
         </div>
-        <div v-else class="grid gap-4 md:grid-cols-2">
+        <div v-else class="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div
                 v-if="!fieldSets.length"
                 class="text-muted-foreground rounded-xl border border-dashed p-10 text-center md:col-span-2"
@@ -262,7 +265,7 @@ function remove(): void {
             </article>
         </div>
         <Dialog v-model:open="templateOpen"
-            ><DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+            ><DialogContent class="sm:max-w-2xl"
                 ><DialogHeader
                     ><DialogTitle>{{
                         selectedTemplate
@@ -283,7 +286,7 @@ function remove(): void {
                     @cancel="templateOpen = false" /></DialogContent
         ></Dialog>
         <Dialog v-model:open="fieldSetOpen"
-            ><DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-3xl"
+            ><DialogContent class="sm:max-w-3xl"
                 ><DialogHeader
                     ><DialogTitle>{{
                         selectedFieldSet

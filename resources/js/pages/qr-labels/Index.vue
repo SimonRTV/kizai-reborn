@@ -158,7 +158,7 @@ function groupLabel(option: GroupOption): string {
             </Alert>
 
             <div
-                class="admin-panel bg-card grid gap-3 rounded-xl border p-4 shadow-sm sm:grid-cols-[1fr_auto_auto]"
+                class="admin-panel bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-sm sm:grid-cols-[1fr_auto_auto]"
             >
                 <label class="relative">
                     <span class="sr-only">Filtrer les étiquettes</span>
@@ -217,7 +217,7 @@ function groupLabel(option: GroupOption): string {
                         plus de la sélection ci-dessous. Les deux choix ensemble
                         se combinent.
                     </p>
-                    <div class="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <label v-if="locations.length" class="grid gap-2">
                             <span class="text-sm font-medium">
                                 Tout l’emplacement
@@ -285,7 +285,9 @@ function groupLabel(option: GroupOption): string {
                         />
                         <h2 class="font-semibold">Kits</h2>
                     </div>
-                    <div class="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                    <div
+                        class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
+                    >
                         <label
                             v-for="kit in filteredKits"
                             :key="kit.id"
@@ -325,7 +327,7 @@ function groupLabel(option: GroupOption): string {
                     </div>
                     <div
                         v-if="filteredEquipment.length"
-                        class="mt-4 grid max-h-[38rem] gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3"
+                        class="mt-4 grid max-h-[38rem] grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2 lg:grid-cols-3"
                     >
                         <label
                             v-for="item in filteredEquipment"

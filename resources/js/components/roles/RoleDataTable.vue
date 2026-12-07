@@ -164,7 +164,7 @@ watch(
                 :disabled="processing"
             />
             <FieldGroup
-                class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
+                class="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-end"
             >
                 <Field class="w-full">
                     <FieldLabel for="role-search" class="sr-only">

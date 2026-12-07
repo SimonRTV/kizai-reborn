@@ -148,7 +148,7 @@ function formatPrimitive(value: unknown): string {
         <div
             v-for="([key, nestedValue], index) in recordEntries"
             :key="`${key}-${index}`"
-            class="border-border/70 bg-background/70 grid gap-1.5 rounded-lg border px-3 py-2.5 sm:grid-cols-[minmax(8rem,0.45fr)_minmax(0,1fr)] sm:items-start sm:gap-4"
+            class="border-border/70 bg-background/70 grid grid-cols-1 gap-1.5 rounded-lg border px-3 py-2.5 sm:grid-cols-[minmax(8rem,0.45fr)_minmax(0,1fr)] sm:items-start sm:gap-4"
         >
             <span
                 class="text-muted-foreground text-[11px] font-semibold tracking-wide uppercase"

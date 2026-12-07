@@ -381,7 +381,7 @@ function createAt(row: PlanningRow, date: string): void {
                 </div>
 
                 <div
-                    class="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+                    class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
                 >
                     <label class="relative block">
                         <span class="sr-only">Rechercher une ressource</span>

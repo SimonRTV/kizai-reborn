@@ -21,7 +21,7 @@ defineProps<{
         <PagePreviewBanner />
         <FrontendHeader />
         <main
-            class="mx-auto grid max-w-7xl gap-12 px-6 py-16 lg:grid-cols-[1fr_1.5fr] lg:gap-20 lg:py-24"
+            class="mx-auto grid max-w-7xl grid-cols-1 gap-12 px-6 py-16 lg:grid-cols-[1fr_1.5fr] lg:gap-20 lg:py-24"
         >
             <header class="space-y-6 lg:sticky lg:top-28 lg:self-start">
                 <p

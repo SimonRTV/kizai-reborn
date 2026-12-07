@@ -110,7 +110,7 @@ const eventLabels: Record<string, string> = {
             }}
         </p>
         <form
-            class="admin-panel grid gap-5 rounded-2xl border p-6 sm:grid-cols-2 lg:grid-cols-3"
+            class="admin-panel grid grid-cols-1 gap-5 rounded-2xl border p-6 sm:grid-cols-2 lg:grid-cols-3"
             @submit.prevent="filter"
         >
             <Field>
@@ -262,7 +262,7 @@ const eventLabels: Record<string, string> = {
                         <div
                             v-for="(change, field) in activity.changes"
                             :key="field"
-                            class="bg-muted/50 grid gap-2 rounded-md p-3 sm:grid-cols-3"
+                            class="bg-muted/50 grid grid-cols-1 gap-2 rounded-md p-3 sm:grid-cols-3"
                         >
                             <dt class="font-medium">{{ field }}</dt>
                             <dd class="min-w-0 break-words whitespace-pre-wrap">

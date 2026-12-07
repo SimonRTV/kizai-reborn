@@ -142,7 +142,7 @@ function errorsFor(set: string, key: string): string[] {
                 </Select>
                 <div
                     v-else-if="field.type === 'collection'"
-                    class="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
+                    class="grid grid-cols-1 gap-4 rounded-lg border p-4 sm:grid-cols-2"
                 >
                     <Field
                         ><FieldLabel :for="`field-${set.key}-${field.key}`"

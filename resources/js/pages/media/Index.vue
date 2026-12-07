@@ -617,7 +617,7 @@ onMounted(() => {
         </PageHeader>
 
         <div
-            class="grid min-w-0 items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]"
+            class="grid min-w-0 grid-cols-1 items-start gap-6 lg:grid-cols-[15rem_minmax(0,1fr)]"
         >
             <aside class="flex min-w-0 flex-col gap-2 lg:sticky lg:top-4">
                 <Button

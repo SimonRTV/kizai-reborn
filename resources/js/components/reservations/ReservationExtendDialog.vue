@@ -95,7 +95,7 @@ function submit(): void {
 
 <template>
     <Dialog v-model:open="open">
-        <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogContent class="sm:max-w-lg">
             <form class="grid gap-4" @submit.prevent="submit">
                 <DialogHeader>
                     <DialogTitle>Prolonger la réservation</DialogTitle>

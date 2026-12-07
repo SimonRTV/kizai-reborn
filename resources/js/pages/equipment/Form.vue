@@ -100,7 +100,7 @@ setLayoutProps({
                     :current-url="equipmentItem?.image_url"
                     :error="errors.image"
                 />
-                <div class="grid gap-5 md:grid-cols-2">
+                <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
                     <div class="grid gap-2">
                         <Label for="asset_tag">Identifiant d’actif</Label>
                         <Input
@@ -267,7 +267,7 @@ setLayoutProps({
                             station. Montants en {{ currency }}.
                         </p>
                     </div>
-                    <div class="grid gap-5 md:grid-cols-2">
+                    <div class="grid grid-cols-1 gap-5 md:grid-cols-2">
                         <div class="grid gap-2">
                             <Label for="purchase_price">
                                 Prix d’achat ({{ currency }})

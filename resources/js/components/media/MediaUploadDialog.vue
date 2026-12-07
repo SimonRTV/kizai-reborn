@@ -246,7 +246,7 @@ defineExpose({ addFiles });
 
 <template>
     <Dialog :open="open" @update:open="updateOpen">
-        <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent class="sm:max-w-2xl">
             <DialogHeader>
                 <DialogTitle>Importer des fichiers</DialogTitle>
                 <DialogDescription>
@@ -381,7 +381,10 @@ defineExpose({ addFiles });
                     </li>
                 </ul>
 
-                <div v-if="queue.length" class="grid gap-4 sm:grid-cols-2">
+                <div
+                    v-if="queue.length"
+                    class="grid grid-cols-1 gap-4 sm:grid-cols-2"
+                >
                     <template v-if="isSingle">
                         <Field>
                             <FieldLabel for="media-upload-title"

@@ -516,6 +516,7 @@ onBeforeUnmount(() => {
                         v-if="permissions.printLabels"
                         as-child
                         variant="outline"
+                        class="min-h-11 sm:min-h-9"
                     >
                         <a
                             :href="
@@ -532,7 +533,11 @@ onBeforeUnmount(() => {
                             l’étiquette QR
                         </a>
                     </Button>
-                    <Button v-if="permissions.update" as-child>
+                    <Button
+                        v-if="permissions.update"
+                        as-child
+                        class="min-h-11 sm:min-h-9"
+                    >
                         <Link
                             :href="
                                 EquipmentItemController.edit(equipmentItem.id)
@@ -550,7 +555,9 @@ onBeforeUnmount(() => {
                 <AlertDescription>{{ errors.equipment }}</AlertDescription>
             </Alert>
 
-            <section class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <section
+                class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            >
                 <CatalogImage
                     :src="equipmentItem.image_url"
                     :alt="equipmentItem.name"
@@ -649,7 +656,9 @@ onBeforeUnmount(() => {
                 >
                     Identification
                 </h2>
-                <dl class="mt-4 grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+                <dl
+                    class="mt-4 grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2"
+                >
                     <div>
                         <dt class="text-muted-foreground">Catégorie</dt>
                         <dd class="mt-1 font-medium">
@@ -725,7 +734,7 @@ onBeforeUnmount(() => {
                 :timezone="timezone"
             />
 
-            <div class="grid gap-4">
+            <div class="grid grid-cols-1 gap-4">
                 <div
                     class="bg-card overflow-x-auto rounded-xl border p-1 shadow-sm"
                 >
@@ -841,7 +850,7 @@ onBeforeUnmount(() => {
                             class="flex flex-col gap-2 sm:flex-row sm:items-center"
                         >
                             <div
-                                class="flex items-center justify-between gap-2"
+                                class="flex flex-wrap items-center justify-between gap-2"
                             >
                                 <div class="flex items-center gap-1">
                                     <Button
@@ -866,15 +875,11 @@ onBeforeUnmount(() => {
                                     </Button>
                                 </div>
                                 <h3
-                                    class="min-w-36 text-center text-base font-semibold tracking-tight"
+                                    class="min-w-0 flex-1 text-center text-base font-semibold tracking-tight sm:min-w-36"
                                 >
                                     {{ calendarTitle }}
                                 </h3>
-                                <Button
-                                    variant="outline"
-                                    size="sm"
-                                    @click="goToToday"
-                                >
+                                <Button variant="outline" @click="goToToday">
                                     Aujourd’hui
                                 </Button>
                             </div>

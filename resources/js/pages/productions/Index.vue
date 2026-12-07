@@ -173,7 +173,7 @@ useInstantItemSearch(search, applySearch);
 
             <section
                 v-if="productions.data.length"
-                class="grid gap-4 md:grid-cols-2 xl:grid-cols-3"
+                class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
                 aria-label="Liste des productions"
             >
                 <Link

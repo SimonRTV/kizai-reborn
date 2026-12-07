@@ -160,7 +160,7 @@ const canReportIssue = computed(
                 >
                     Contenu du kit
                 </p>
-                <div class="mt-3 grid gap-2">
+                <div class="mt-3 grid grid-cols-1 gap-2">
                     <div
                         v-for="item in target.equipment_items"
                         :key="item.id"

@@ -83,7 +83,7 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
     >
         <PageHeader title="Paramètres" />
         <div
-            class="grid items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10"
+            class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10"
         >
             <aside class="min-w-0">
                 <div class="mb-4 hidden items-center gap-2 px-3 lg:flex">

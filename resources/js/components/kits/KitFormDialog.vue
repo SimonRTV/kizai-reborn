@@ -148,13 +148,13 @@ function close(): void {
                 "
                 v-slot="{ errors, processing }"
                 enctype="multipart/form-data"
-                class="grid gap-5"
+                class="grid grid-cols-1 gap-5"
                 :reset-on-success="!kit"
                 :options="{ preserveScroll: true }"
                 @success="close"
             >
                 <input v-if="kit" type="hidden" name="_method" value="put" />
-                <div class="grid gap-4 md:grid-cols-3">
+                <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
                     <div class="grid gap-2">
                         <Label :for="`${idPrefix}-asset-tag`">
                             Identifiant du kit
@@ -283,7 +283,7 @@ function close(): void {
                     :current-url="kit?.image_url"
                     :error="errors.image"
                 />
-                <fieldset class="grid gap-2">
+                <fieldset class="grid min-w-0 grid-cols-1 gap-2">
                     <legend class="text-sm font-medium">
                         Éléments du kit
                         <span class="text-muted-foreground font-normal">
@@ -314,7 +314,7 @@ function close(): void {
                     />
                     <div
                         v-if="!isVehicleLoadout"
-                        class="grid max-h-72 gap-2 overflow-y-auto rounded-lg border p-3 sm:grid-cols-2"
+                        class="grid max-h-72 grid-cols-1 gap-2 overflow-y-auto rounded-lg border p-3 sm:grid-cols-2"
                     >
                         <label
                             v-for="item in visibleEquipment"

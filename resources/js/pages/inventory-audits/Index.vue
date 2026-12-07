@@ -70,7 +70,7 @@ function pageUrl(page: number): string {
         <Form
             v-bind="InventoryAuditController.store.form()"
             #default="{ errors, processing }"
-            class="admin-panel bg-card grid items-start gap-4 rounded-2xl border p-5 shadow-sm md:grid-cols-[1fr_1fr_auto]"
+            class="admin-panel bg-card grid grid-cols-1 items-start gap-4 rounded-2xl border p-5 shadow-sm md:grid-cols-[1fr_1fr_auto]"
         >
             <div class="grid gap-2">
                 <Label for="audit-name">Nom du contrôle</Label>
@@ -120,7 +120,10 @@ function pageUrl(page: number): string {
             </Button>
         </Form>
 
-        <section v-if="audits.data.length" class="grid gap-4 md:grid-cols-2">
+        <section
+            v-if="audits.data.length"
+            class="grid grid-cols-1 gap-4 md:grid-cols-2"
+        >
             <Link
                 v-for="audit in audits.data"
                 :key="audit.id"

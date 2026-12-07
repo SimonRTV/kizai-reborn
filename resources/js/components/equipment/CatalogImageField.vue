@@ -72,7 +72,9 @@ onBeforeUnmount(revokePreview);
 </script>
 
 <template>
-    <div class="grid gap-4 sm:grid-cols-[12rem_1fr] sm:items-center">
+    <div
+        class="grid grid-cols-1 gap-4 sm:grid-cols-[12rem_1fr] sm:items-center"
+    >
         <CatalogImage
             :src="previewUrl"
             :alt="alt"

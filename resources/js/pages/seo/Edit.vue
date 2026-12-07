@@ -407,7 +407,9 @@ const sections = computed<
             </div>
         </div>
 
-        <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+        <div
+            class="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]"
+        >
             <form
                 id="seo-form"
                 class="flex min-w-0 flex-col gap-6"
@@ -428,7 +430,7 @@ const sections = computed<
                             section.description
                         }}</CardDescription></CardHeader
                     >
-                    <CardContent class="grid gap-6 sm:grid-cols-2">
+                    <CardContent class="grid grid-cols-1 gap-6 sm:grid-cols-2">
                         <template
                             v-for="field in section.fields"
                             :key="field.key"

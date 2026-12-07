@@ -293,7 +293,7 @@ function formatDate(value: string): string {
                 @decoded="recordCode"
             />
             <form
-                class="grid gap-3 border-t pt-4 sm:grid-cols-[1fr_auto]"
+                class="grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-[1fr_auto]"
                 @submit.prevent="recordCode(manualCode)"
             >
                 <label class="relative">

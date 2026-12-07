@@ -303,7 +303,7 @@ async function recordCode(code: string): Promise<void> {
                 @decoded="recordCode"
             />
             <form
-                class="grid gap-3 border-t pt-4 sm:grid-cols-[1fr_auto]"
+                class="grid grid-cols-1 gap-3 border-t pt-4 sm:grid-cols-[1fr_auto]"
                 @submit.prevent="recordCode(manualCode)"
             >
                 <label class="relative">
@@ -551,9 +551,7 @@ async function recordCode(code: string): Promise<void> {
                         Terminer et rapprocher
                     </Button>
                 </AlertDialogTrigger>
-                <AlertDialogContent
-                    class="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
-                >
+                <AlertDialogContent class="sm:max-w-2xl">
                     <AlertDialogHeader>
                         <AlertDialogTitle
                             >Terminer l’inventaire ?</AlertDialogTitle
@@ -586,7 +584,7 @@ async function recordCode(code: string): Promise<void> {
                                     :value="item.equipment_item_id"
                                     class="accent-primary mt-1"
                                 />
-                                <span
+                                <span class="wrap-anywhere"
                                     ><strong>{{
                                         item.equipment_item?.asset_tag
                                     }}</strong>
@@ -610,7 +608,7 @@ async function recordCode(code: string): Promise<void> {
                                     :value="item.equipment_item_id"
                                     class="accent-primary mt-1"
                                 />
-                                <span
+                                <span class="wrap-anywhere"
                                     ><strong>{{
                                         item.equipment_item?.asset_tag
                                     }}</strong>

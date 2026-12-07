@@ -58,7 +58,7 @@ function costValue(cents: number | null | undefined): string {
                 <ClipboardList class="size-4" />Suivi
             </Button>
         </AlertDialogTrigger>
-        <AlertDialogContent class="max-h-[90vh] overflow-y-auto">
+        <AlertDialogContent>
             <Form
                 v-bind="updateDetails.form(issue.id)"
                 #default="{ errors, processing }"
@@ -73,7 +73,7 @@ function costValue(cents: number | null | undefined): string {
                         pour les réservations qui commencent après cette date.
                     </AlertDialogDescription>
                 </AlertDialogHeader>
-                <div class="grid gap-4 sm:grid-cols-2">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <div class="grid gap-2">
                         <Label :for="`details-scheduled-${issue.id}`">
                             Intervention prévue le

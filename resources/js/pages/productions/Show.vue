@@ -280,7 +280,7 @@ function printManifest(): void {
             </section>
 
             <section
-                class="bg-card grid gap-5 rounded-xl border p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
+                class="bg-card grid grid-cols-1 gap-5 rounded-xl border p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
                 aria-label="Informations de la production"
             >
                 <div>
@@ -380,7 +380,7 @@ function printManifest(): void {
                 </div>
                 <ul
                     v-if="production.crew.length"
-                    class="grid gap-px sm:grid-cols-2 lg:grid-cols-3"
+                    class="grid grid-cols-1 gap-px sm:grid-cols-2 lg:grid-cols-3"
                 >
                     <li
                         v-for="member in production.crew"

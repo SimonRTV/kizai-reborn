@@ -98,7 +98,7 @@ const hasPayload = computed(() => Object.keys(props.payload ?? {}).length > 0);
                 <div
                     v-for="(row, index) in stateRows"
                     :key="row.key"
-                    class="grid gap-3 px-3 py-3 sm:grid-cols-[minmax(7.5rem,0.4fr)_minmax(0,1fr)] sm:items-center sm:px-4"
+                    class="grid grid-cols-1 gap-3 px-3 py-3 sm:grid-cols-[minmax(7.5rem,0.4fr)_minmax(0,1fr)] sm:items-center sm:px-4"
                     :class="{
                         'border-t': index > 0,
                         'bg-kizai-soft-jade/8 dark:bg-kizai-soft-jade/5':
@@ -118,7 +118,7 @@ const hasPayload = computed(() => Object.keys(props.payload ?? {}).length > 0);
 
                     <div
                         v-if="row.hasBefore && row.hasAfter"
-                        class="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2"
+                        class="grid min-w-0 grid-cols-1 items-center gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]"
                     >
                         <div
                             class="min-w-0 rounded-lg border px-3 py-2"
@@ -139,7 +139,7 @@ const hasPayload = computed(() => Object.keys(props.payload ?? {}).length > 0);
                             />
                         </div>
                         <ArrowRight
-                            class="size-4 shrink-0"
+                            class="size-4 shrink-0 rotate-90 justify-self-center sm:rotate-0"
                             :class="
                                 row.changed
                                     ? 'text-kizai-jade'

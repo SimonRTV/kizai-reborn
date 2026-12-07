@@ -554,7 +554,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
             <Form
                 v-bind="reservation ? update.form(reservation) : store.form()"
                 #default="{ errors, processing }"
-                class="grid gap-7 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start"
+                class="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start"
             >
                 <div class="grid gap-7">
                     <section
@@ -583,7 +583,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                     </section>
 
                     <section
-                        class="bg-card grid gap-5 rounded-xl border p-5 shadow-sm md:grid-cols-2 md:p-7"
+                        class="bg-card grid grid-cols-1 gap-5 rounded-xl border p-5 shadow-sm md:grid-cols-2 md:p-7"
                     >
                         <div class="md:col-span-2">
                             <p
@@ -654,7 +654,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                         </p>
                         <div
                             v-else
-                            class="grid gap-3 sm:grid-cols-2"
+                            class="grid grid-cols-1 gap-3 sm:grid-cols-2"
                             role="group"
                             aria-label="Véhicules disponibles"
                         >
@@ -782,7 +782,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                         </div>
 
                         <div
-                            class="grid gap-3 md:grid-cols-2 xl:grid-cols-[1fr_12rem_12rem_auto]"
+                            class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-[1fr_12rem_12rem_auto]"
                         >
                             <label class="relative">
                                 <span class="sr-only"
@@ -973,7 +973,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                 </h3>
                             </div>
                             <div
-                                class="grid gap-3 sm:grid-cols-2"
+                                class="grid grid-cols-1 gap-3 sm:grid-cols-2"
                                 role="group"
                                 aria-labelledby="available-kits-title"
                             >
@@ -1027,7 +1027,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                             </h3>
                             <div
                                 v-if="equipment.length"
-                                class="grid gap-2 sm:grid-cols-2"
+                                class="grid grid-cols-1 gap-2 sm:grid-cols-2"
                                 role="group"
                                 aria-labelledby="available-equipment-title"
                             >
@@ -1098,7 +1098,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                     </section>
 
                     <section
-                        class="bg-card grid gap-5 rounded-xl border p-5 shadow-sm md:grid-cols-2 md:p-7"
+                        class="bg-card grid grid-cols-1 gap-5 rounded-xl border p-5 shadow-sm md:grid-cols-2 md:p-7"
                     >
                         <div class="md:col-span-2">
                             <p

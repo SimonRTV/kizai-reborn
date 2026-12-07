@@ -259,7 +259,7 @@ function archive(kit: Kit): void {
 
             <form
                 v-if="kits.length || props.filters.search"
-                class="admin-panel bg-card grid gap-3 rounded-xl border p-4 shadow-sm sm:grid-cols-[minmax(14rem,1fr)_auto]"
+                class="admin-panel bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-sm sm:grid-cols-[minmax(14rem,1fr)_auto]"
                 role="search"
                 @submit.prevent="applyFilters"
             >
@@ -279,7 +279,10 @@ function archive(kit: Kit): void {
                 <Button type="submit" variant="outline">Rechercher</Button>
             </form>
 
-            <div v-if="kits.length" class="grid gap-4 lg:grid-cols-2">
+            <div
+                v-if="kits.length"
+                class="grid grid-cols-1 gap-4 lg:grid-cols-2"
+            >
                 <article
                     v-for="kit in kits"
                     :key="kit.id"

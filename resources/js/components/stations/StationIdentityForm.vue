@@ -25,7 +25,7 @@ defineProps<{ station: Station; timezones: string[] }>();
             v-bind="StationController.update.form()"
             v-slot="{ errors, processing }"
             :options="{ preserveScroll: true }"
-            class="mt-5 grid gap-4 md:grid-cols-2"
+            class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2"
         >
             <div class="grid gap-2">
                 <Label for="station-name">Nom</Label>

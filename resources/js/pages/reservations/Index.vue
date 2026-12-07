@@ -601,7 +601,7 @@ onMounted(() => {
                 </div>
 
                 <div
-                    class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]"
+                    class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]"
                 >
                     <NativeSelect
                         v-if="showsScopeFilter"
@@ -944,7 +944,7 @@ onMounted(() => {
                         v-for="reservation in visibleReservations"
                         :key="reservation.id"
                         :href="show(reservation)"
-                        class="hover:bg-muted/50 grid gap-4 p-4 transition sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center md:p-5"
+                        class="hover:bg-muted/50 grid grid-cols-1 gap-4 p-4 transition sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center md:p-5"
                     >
                         <div class="min-w-0">
                             <div class="flex flex-wrap items-center gap-2">

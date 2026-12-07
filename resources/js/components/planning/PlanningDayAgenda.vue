@@ -84,7 +84,10 @@ function period(bar: PlanningBar): string {
 </script>
 
 <template>
-    <section class="grid gap-3" aria-labelledby="planning-day-agenda-title">
+    <section
+        class="grid grid-cols-1 gap-3"
+        aria-labelledby="planning-day-agenda-title"
+    >
         <div class="flex items-baseline justify-between gap-2">
             <h2 id="planning-day-agenda-title" class="font-semibold">
                 Agenda du jour

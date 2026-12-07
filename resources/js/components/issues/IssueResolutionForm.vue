@@ -103,7 +103,7 @@ function submit(): void {
 
 <template>
     <form
-        class="mt-5 grid items-start gap-4 border-t pt-5 md:grid-cols-4"
+        class="mt-5 grid grid-cols-1 items-start gap-4 border-t pt-5 md:grid-cols-4"
         @submit.prevent="submit"
     >
         <div class="grid gap-2">

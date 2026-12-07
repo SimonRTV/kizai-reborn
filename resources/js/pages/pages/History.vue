@@ -150,7 +150,7 @@ setLayoutProps({
         </div>
         <div
             v-else
-            class="grid min-w-0 gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]"
+            class="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]"
         >
             <aside class="space-y-4" aria-label="Versions enregistrées">
                 <div class="flex items-center justify-between gap-2">
@@ -330,7 +330,9 @@ setLayoutProps({
                                 >Différent</Badge
                             >
                         </h3>
-                        <div class="grid min-w-0 gap-5 md:grid-cols-2">
+                        <div
+                            class="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2"
+                        >
                             <div
                                 v-for="side in ['previous', 'current'] as const"
                                 :key="side"

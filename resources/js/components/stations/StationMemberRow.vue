@@ -29,7 +29,7 @@ const emit = defineEmits<{
                 v-bind="StationController.updateMember.form(member.id)"
                 v-slot="{ errors, processing }"
                 :options="{ preserveScroll: true }"
-                class="grid items-end gap-3 md:grid-cols-[minmax(0,1.5fr)_10rem_1fr_1fr_auto]"
+                class="grid grid-cols-1 items-end gap-3 md:grid-cols-[minmax(0,1.5fr)_10rem_1fr_1fr_auto]"
             >
                 <div class="min-w-0">
                     <p class="truncate font-medium">{{ member.name }}</p>

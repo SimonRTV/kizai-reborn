@@ -179,7 +179,7 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
                     :name="`items[${item.id}][reservation_item_id]`"
                     :value="item.id"
                 />
-                <div class="grid gap-3 md:grid-cols-3">
+                <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <ConditionSelect
                         :id="`handover-${item.id}-condition`"
                         :name="`items[${item.id}][condition]`"

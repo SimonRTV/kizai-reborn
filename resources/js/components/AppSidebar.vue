@@ -192,7 +192,9 @@ const settingsItems = computed<NavItem[]>(() => [
         variant="sidebar"
         class="admin-navigation border-0"
     >
-        <div class="admin-sidebar-body flex h-full flex-col">
+        <div
+            class="admin-sidebar-body flex h-full flex-col [@media(max-height:700px)]:overflow-y-auto"
+        >
             <SidebarHeader
                 class="relative px-3 pt-6 pb-2 group-data-[collapsible=icon]:px-2"
             >
@@ -248,7 +250,9 @@ const settingsItems = computed<NavItem[]>(() => [
                 >
             </SidebarHeader>
 
-            <SidebarContent class="gap-2">
+            <SidebarContent
+                class="gap-2 [@media(max-height:700px)]:flex-none [@media(max-height:700px)]:overflow-visible"
+            >
                 <NavMain :items="workspaceItems" label="Espace de travail" />
                 <NavMain :items="administrationItems" label="Administration" />
                 <NavMain :items="settingsItems" label="Préférences" />

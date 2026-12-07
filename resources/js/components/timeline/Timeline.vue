@@ -941,16 +941,17 @@ onBeforeUnmount(() => {
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                class="min-w-0 px-2 text-base font-medium tabular-nums"
+                                class="min-w-0 shrink px-2 text-base font-medium tabular-nums"
                                 title="Aller à une date"
                             >
                                 <CalendarDays
                                     data-icon="inline-start"
                                     class="text-muted-foreground"
                                 />
-                                <span class="truncate first-letter:uppercase">{{
-                                    period
-                                }}</span>
+                                <span
+                                    class="min-w-0 truncate first-letter:uppercase"
+                                    >{{ period }}</span
+                                >
                             </Button>
                         </PopoverTrigger>
                         <PopoverContent align="start" class="w-auto p-3">
@@ -1155,7 +1156,7 @@ onBeforeUnmount(() => {
 
                 <div
                     v-if="visiblyUnloaded && (loading || loadFailed) && ready"
-                    class="bg-card absolute top-16 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border px-3 py-1 text-xs whitespace-nowrap shadow-md"
+                    class="bg-card absolute top-16 z-40 flex w-max max-w-[calc(100%-1rem)] -translate-x-1/2 items-center gap-2 rounded-full border px-3 py-1 text-xs whitespace-nowrap shadow-md @max-3xl:left-1/2! @max-3xl:whitespace-normal"
                     :style="{
                         left: `calc(var(--timeline-column) + (100% - var(--timeline-column)) / 2)`,
                     }"
