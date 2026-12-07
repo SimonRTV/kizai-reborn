@@ -17,6 +17,7 @@
         "laravel/head": "^0.2",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14",
+        "league/flysystem-aws-s3-v3": "^3.0",
         "spatie/laravel-permission": "^8.3",
         "symfony/html-sanitizer": "^7.4"
     },
