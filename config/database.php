@@ -59,9 +59,14 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // Laravel Cloud's MySQL endpoint reuses the parameter types of earlier identical statements, so a
+            // ULID bound after an integer is compared as a number and matches other rows. Emulate prepares.
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 Mysql::ATTR_SSL_CA => env('MYSQL_ATTR_SSL_CA'),
-            ]) : [],
+            ]) + [
+                PDO::ATTR_EMULATE_PREPARES => true,
+                Mysql::ATTR_MULTI_STATEMENTS => false,
+            ] : [],
         ],
 
         'mariadb' => [
