@@ -10,6 +10,7 @@ use App\Models\Location;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
+use App\Models\Vehicle;
 use Carbon\CarbonInterface;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -329,6 +330,134 @@ class ReservationAvailabilityTest extends TestCase
             ->assertJsonPath('equipment.0.id', $onTheBench->id)
             ->assertJsonPath('equipment.1.id', $awaitingInspection->id)
             ->assertJsonCount(2, 'unavailable_equipment');
+    }
+
+    public function test_free_equipment_is_grouped_by_type_with_the_units_a_quantity_can_be_taken_from(): void
+    {
+        $startsAt = now()->addDay()->startOfHour();
+        $endsAt = $startsAt->addHours(4);
+        $type = ['equipment_category_id' => $this->category->id, 'manufacturer' => 'Sony', 'model' => 'FX6'];
+        $booked = EquipmentItem::factory()->for($this->station)->create([...$type, 'asset_tag' => 'CAM-001', 'name' => 'Caméra cinéma 01']);
+        $second = EquipmentItem::factory()->for($this->station)->create([...$type, 'asset_tag' => 'CAM-010', 'name' => 'Caméra cinéma 10']);
+        $first = EquipmentItem::factory()->for($this->station)->create([...$type, 'asset_tag' => 'CAM-002', 'name' => 'Caméra cinéma 02', 'model' => 'fx6']);
+        $otherModel = EquipmentItem::factory()->for($this->station)->create([
+            'equipment_category_id' => $this->category->id,
+            'manufacturer' => 'Canon',
+            'model' => 'C300',
+            'name' => 'Caméra cinéma 03',
+        ]);
+        $reservation = Reservation::factory()->for($this->station)->create([
+            'requested_by_id' => $this->user->id,
+            'responsible_user_id' => $this->user->id,
+            'status' => 'approved',
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+        ]);
+        $reservation->items()->create(['equipment_item_id' => $booked->id]);
+
+        $groups = $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $this->stationLocal($startsAt),
+                'ends_at' => $this->stationLocal($endsAt),
+            ]))
+            ->assertOk()
+            ->assertJsonCount(2, 'equipment_groups')
+            ->json('equipment_groups');
+
+        $sony = collect($groups)->firstWhere('manufacturer', 'Sony');
+        $this->assertSame('Caméra cinéma', $sony['name']);
+        $this->assertSame($this->category->name, $sony['category']);
+        $this->assertSame(2, $sony['available_count']);
+        $this->assertSame([$first->id, $second->id], array_column($sony['items'], 'id'));
+        $this->assertSame([$otherModel->id], array_column(collect($groups)->firstWhere('manufacturer', 'Canon')['items'], 'id'));
+    }
+
+    public function test_equipment_without_a_manufacturer_or_model_is_only_grouped_with_units_of_the_same_name(): void
+    {
+        $untyped = ['equipment_category_id' => $this->category->id, 'manufacturer' => null, 'model' => null];
+        EquipmentItem::factory()->for($this->station)->count(2)->create([...$untyped, 'name' => 'Trépied']);
+        EquipmentItem::factory()->for($this->station)->create([...$untyped, 'name' => 'Pied de micro']);
+
+        $groups = $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $this->stationLocal(now()->addDay()),
+                'ends_at' => $this->stationLocal(now()->addDays(2)),
+            ]))
+            ->assertOk()
+            ->assertJsonCount(2, 'equipment_groups')
+            ->json('equipment_groups');
+
+        $this->assertSame(['Pied de micro' => 1, 'Trépied' => 2], array_column($groups, 'available_count', 'name'));
+    }
+
+    public function test_equipment_fitted_in_a_van_is_left_out_of_the_groups(): void
+    {
+        $vehicle = Vehicle::factory()->for($this->station)->withLoadout(1)->create();
+        $fitted = $vehicle->kit->equipmentItems->firstWhere('id', '!=', $vehicle->equipment_item_id);
+        $free = EquipmentItem::factory()->for($this->station)->create([
+            'equipment_category_id' => $fitted->equipment_category_id,
+            'manufacturer' => $fitted->manufacturer,
+            'model' => $fitted->model,
+        ]);
+
+        $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $this->stationLocal(now()->addDay()),
+                'ends_at' => $this->stationLocal(now()->addDays(2)),
+            ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'equipment_groups')
+            ->assertJsonPath('equipment_groups.0.available_count', 1)
+            ->assertJsonPath('equipment_groups.0.items.0.id', $free->id);
+    }
+
+    public function test_groups_count_every_free_unit_beyond_the_capped_flat_list(): void
+    {
+        EquipmentItem::factory()->for($this->station)->count(120)->create([
+            'equipment_category_id' => $this->category->id,
+            'manufacturer' => 'Bebob',
+            'model' => 'V150',
+        ]);
+
+        $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $this->stationLocal(now()->addDay()),
+                'ends_at' => $this->stationLocal(now()->addDays(2)),
+            ]))
+            ->assertOk()
+            ->assertJsonCount(100, 'equipment')
+            ->assertJsonCount(1, 'equipment_groups')
+            ->assertJsonPath('equipment_groups.0.available_count', 120);
+    }
+
+    public function test_alternatives_prefer_the_same_type_and_never_offer_a_unit_that_is_already_selected(): void
+    {
+        $startsAt = now()->addDay()->startOfHour();
+        $endsAt = $startsAt->addHours(4);
+        $type = ['equipment_category_id' => $this->category->id, 'manufacturer' => 'Sony', 'model' => 'FX6'];
+        $otherType = EquipmentItem::factory()->for($this->station)->create(['equipment_category_id' => $this->category->id, 'name' => 'AAA', 'manufacturer' => 'Canon', 'model' => 'C300']);
+        $booked = EquipmentItem::factory()->for($this->station)->create([...$type, 'name' => 'FX6 1']);
+        $alsoSelected = EquipmentItem::factory()->for($this->station)->create([...$type, 'name' => 'FX6 2']);
+        $sameType = EquipmentItem::factory()->for($this->station)->create([...$type, 'name' => 'FX6 3']);
+        $reservation = Reservation::factory()->for($this->station)->create([
+            'requested_by_id' => $this->user->id,
+            'responsible_user_id' => $this->user->id,
+            'status' => 'approved',
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+        ]);
+        $reservation->items()->create(['equipment_item_id' => $booked->id]);
+
+        $alternatives = $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $this->stationLocal($startsAt),
+                'ends_at' => $this->stationLocal($endsAt),
+                'equipment_item_ids' => [$booked->id, $alsoSelected->id],
+            ]))
+            ->assertOk()
+            ->json('unavailable_equipment.0.alternatives');
+
+        $this->assertSame([$sameType->id, $otherType->id], array_column($alternatives, 'id'));
     }
 
     private function stationLocal(CarbonInterface $moment): string

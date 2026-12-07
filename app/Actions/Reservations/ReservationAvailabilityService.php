@@ -13,6 +13,7 @@ use App\Models\Station;
 use App\Models\Vehicle;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 
@@ -29,10 +30,16 @@ use Illuminate\Support\Str;
  * A van whose only blocked members are fitted items stays available: it leaves without them
  * (VehicleLoadoutAvailability), while a flight case stays unavailable as soon as one member is.
  *
+ * `equipment_groups` gathers the free equipment by type (same category, manufacturer and model, or same name
+ * when neither is filled in), so a booking can ask for "2 of these" without naming the units.
+ *
  * @phpstan-import-type LeftOutFittedItem from VehicleLoadoutAvailability
  */
 class ReservationAvailabilityService
 {
+    /** The flat `equipment` list is capped once availability is known; `equipment_groups` counts every free unit. */
+    private const EQUIPMENT_LIST_LIMIT = 100;
+
     public function __construct(
         private ReservationConflictService $conflicts,
         private IndivisibleKitMembership $memberships,
@@ -44,7 +51,7 @@ class ReservationAvailabilityService
      * Search wildcards are escaped with "!" so the LIKE filter behaves the same on SQLite and MySQL.
      *
      * @param  array{starts_at: string, ends_at: string, search: string|null, equipment_category_id: int|null, location_id: int|null, reservation_id: string|null, equipment_item_ids: array<int, string>, kit_ids: array<int, string>, production_id?: string|null, include_vehicles?: bool}  $data
-     * @return array{equipment: list<array<string, mixed>>, kits: list<array<string, mixed>>, unavailable_equipment: list<array<string, mixed>>, unavailable_kits: list<array<string, mixed>>, unavailable_equipment_item_ids: list<string>, unavailable_kit_ids: list<string>, vehicles: list<array<string, mixed>>}
+     * @return array{equipment: list<array<string, mixed>>, equipment_groups: list<array<string, mixed>>, kits: list<array<string, mixed>>, unavailable_equipment: list<array<string, mixed>>, unavailable_kits: list<array<string, mixed>>, unavailable_equipment_item_ids: list<string>, unavailable_kit_ids: list<string>, vehicles: list<array<string, mixed>>}
      */
     public function search(Station $station, array $data): array
     {
@@ -65,7 +72,6 @@ class ReservationAvailabilityService
                 ->orWhereRaw("equipment_items.manufacturer like ? escape '!'", [$search])
                 ->orWhereRaw("equipment_items.model like ? escape '!'", [$search])))
             ->orderBy('name')
-            ->limit(100)
             ->get();
 
         $selectedEquipment = $station->equipmentItems()
@@ -97,8 +103,12 @@ class ReservationAvailabilityService
             ->reject(fn (EquipmentItem $equipment): bool => isset($operationalBlockers[$equipment->id])
                 || isset($indivisible[$equipment->id])
                 || $blockedIds->contains($equipment->id));
-        $resultEquipment = $matchingEquipment
-            ->filter(fn (EquipmentItem $equipment): bool => $availableEquipment->contains('id', $equipment->id))
+        $availableIds = $availableEquipment->pluck('id')->flip();
+        $freeMatchingEquipment = $matchingEquipment
+            ->filter(fn (EquipmentItem $equipment): bool => $availableIds->has($equipment->id))
+            ->values();
+        $resultEquipment = $freeMatchingEquipment
+            ->take(self::EQUIPMENT_LIST_LIMIT)
             ->map(fn (EquipmentItem $equipment): array => $this->equipmentPayload($equipment))
             ->values();
 
@@ -136,9 +146,10 @@ class ReservationAvailabilityService
                 || (! isset($kitOperationalBlockers[$equipment->id]) && ! $blockedKitEquipmentIds->contains($equipment->id)));
         $resultKits = $kits->filter($kitIsAvailable)->map(fn (Kit $kit): array => $this->kitPayload($kit))->values();
 
+        $selectedIds = $selectedEquipment->pluck('id')->flip();
         $unavailableEquipment = $selectedEquipment
             ->reject(fn (EquipmentItem $equipment): bool => $availableEquipment->contains('id', $equipment->id))
-            ->map(function (EquipmentItem $equipment) use ($availableEquipment, $operationalBlockers, $blockedIds, $bookedIds, $awaitingInspectionIds, $indivisible): array {
+            ->map(function (EquipmentItem $equipment) use ($selectedIds, $availableEquipment, $operationalBlockers, $blockedIds, $bookedIds, $awaitingInspectionIds, $indivisible): array {
                 $blockedByCustodyOnly = $blockedIds->contains($equipment->id) && ! $bookedIds->contains($equipment->id);
                 $reason = match (true) {
                     isset($indivisible[$equipment->id]) => $this->memberships->reason($indivisible[$equipment->id]),
@@ -149,6 +160,8 @@ class ReservationAvailabilityService
                 };
                 $alternatives = $availableEquipment
                     ->where('equipment_category_id', $equipment->equipment_category_id)
+                    ->reject(fn (EquipmentItem $alternative): bool => $selectedIds->has($alternative->id))
+                    ->sortBy(fn (EquipmentItem $alternative): int => $this->groupKey($alternative) === $this->groupKey($equipment) ? 0 : 1)
                     ->take(3)
                     ->map(fn (EquipmentItem $alternative): array => $this->equipmentPayload($alternative))
                     ->values()
@@ -164,6 +177,7 @@ class ReservationAvailabilityService
 
         return [
             'equipment' => array_values($resultEquipment->all()),
+            'equipment_groups' => $this->equipmentGroups($freeMatchingEquipment),
             'kits' => array_values($resultKits->all()),
             'unavailable_equipment' => array_values($unavailableEquipment->all()),
             'unavailable_kits' => array_values($unavailableKits->all()),
@@ -255,6 +269,94 @@ class ReservationAvailabilityService
             fn (array $blocker): string => $blocker['label'],
             $this->blockers->forPeriodStartingAt($station, $equipment, $startsAt),
         );
+    }
+
+    /**
+     * The free equipment gathered by type, each with its units in asset tag order: the booking form turns
+     * a quantity into the first units of the list. `name` is what the unit names have in common
+     * ("Caméra cinéma" for "Caméra cinéma 01" and "Caméra cinéma 05"), when they share a prefix.
+     *
+     * @param  Collection<int, EquipmentItem>  $equipment
+     * @return list<array{key: string, category: string|null, name: string|null, manufacturer: string|null, model: string|null, image_url: string|null, available_count: int, items: list<array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null}>}>
+     */
+    private function equipmentGroups(Collection $equipment): array
+    {
+        return array_values($equipment
+            ->groupBy(fn (EquipmentItem $item): string => $this->groupKey($item))
+            ->map(function (Collection $units, string $key): array {
+                /** @var EquipmentItem $first */
+                $first = $units->first();
+                $items = $units
+                    ->sortBy(fn (EquipmentItem $item): string => mb_strtolower($item->asset_tag), SORT_NATURAL)
+                    ->map(fn (EquipmentItem $item): array => $this->equipmentPayload($item))
+                    ->values()
+                    ->all();
+
+                return [
+                    'key' => $key,
+                    'category' => $first->category?->name,
+                    'name' => $this->commonName($units->pluck('name')->all()),
+                    'manufacturer' => $this->filledText($first->manufacturer),
+                    'model' => $this->filledText($first->model),
+                    'image_url' => collect($items)->pluck('image_url')->filter()->first(),
+                    'available_count' => count($items),
+                    'items' => $items,
+                ];
+            })
+            ->sortBy(fn (array $group): string => mb_strtolower(implode(' ', [
+                $group['category'] ?? '~',
+                $group['name'] ?? '',
+                $group['manufacturer'] ?? '',
+                $group['model'] ?? '',
+            ])), SORT_NATURAL)
+            ->all());
+    }
+
+    /**
+     * Units are the same type when they share their category, manufacturer and model; without either,
+     * only units with the same name are.
+     */
+    private function groupKey(EquipmentItem $equipment): string
+    {
+        $manufacturer = $this->filledText($equipment->manufacturer);
+        $model = $this->filledText($equipment->model);
+        $identity = $manufacturer === null && $model === null
+            ? ['name', $equipment->name]
+            : ['model', $manufacturer ?? '', $model ?? ''];
+
+        return md5(mb_strtolower(implode('|', [(string) $equipment->equipment_category_id, ...$identity])));
+    }
+
+    /**
+     * What the names of the units of a type have in common, without the numbering that tells them apart.
+     *
+     * @param  array<int, string>  $names
+     */
+    private function commonName(array $names): ?string
+    {
+        $prefix = (string) array_shift($names);
+
+        foreach ($names as $name) {
+            $length = 0;
+            $max = min(mb_strlen($prefix), mb_strlen($name));
+
+            while ($length < $max && mb_strtolower(mb_substr($prefix, $length, 1)) === mb_strtolower(mb_substr($name, $length, 1))) {
+                $length++;
+            }
+
+            $prefix = mb_substr($prefix, 0, $length);
+        }
+
+        $common = $names === [] ? trim($prefix) : (string) preg_replace('/[\s\d#°.\-–·]+$/u', '', $prefix);
+
+        return mb_strlen($common) >= 3 ? $common : null;
+    }
+
+    private function filledText(?string $value): ?string
+    {
+        $value = trim((string) $value);
+
+        return $value === '' ? null : $value;
     }
 
     /** @return array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null} */

@@ -105,7 +105,13 @@ class MaterialFormControlsTest extends TestCase
         }
 
         $this->assertStringContainsString(':aria-pressed="selectedKits.has(kit.id)"', $form);
-        $this->assertMatchesRegularExpression('/:aria-pressed="\s*selectedEquipment\.has\(item\.id\)\s*"/', $form);
+        $this->assertStringContainsString(':selected-ids="selectedEquipmentIds"', $form);
+
+        $picker = $this->source('components/reservations/EquipmentTypePicker.vue');
+
+        $this->assertStringContainsString(':aria-pressed="selectedIds.has(item.id)"', $picker);
+        $this->assertStringContainsString(':aria-label="`Ajouter un ${title(group)}`"', $picker);
+        $this->assertStringContainsString(':aria-label="`Retirer un ${title(group)}`"', $picker);
     }
 
     public function test_reservation_form_can_keep_a_draft_and_never_prefills_the_conflict_override_reason(): void

@@ -26,6 +26,11 @@ import { PageHeader } from '@/components/application';
 import InputError from '@/components/InputError.vue';
 import CatalogImage from '@/components/material/CatalogImage.vue';
 import ProductionSelect from '@/components/productions/ProductionSelect.vue';
+import EquipmentTypePicker from '@/components/reservations/EquipmentTypePicker.vue';
+import type {
+    AvailabilityEquipment,
+    AvailabilityEquipmentGroup,
+} from '@/components/reservations/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -43,15 +48,6 @@ import type {
     VehicleOption,
 } from '@/types';
 
-type AvailabilityEquipment = {
-    id: string;
-    asset_tag: string;
-    name: string;
-    image_url: string | null;
-    category: string | null;
-    location: string | null;
-};
-
 type AvailabilityKit = {
     id: string;
     asset_tag: string;
@@ -68,6 +64,8 @@ type UnavailableEquipment = AvailabilityEquipment & {
 
 type AvailabilityResponse = {
     equipment: AvailabilityEquipment[];
+    /** Free equipment by type, each with the units a quantity is taken from. */
+    equipment_groups: AvailabilityEquipmentGroup[];
     kits: AvailabilityKit[];
     unavailable_equipment: UnavailableEquipment[];
     unavailable_kits: Array<AvailabilityKit & { reason: string }>;
@@ -258,7 +256,7 @@ if (!sourceReservation.value) {
 const search = ref('');
 const categoryId = ref('');
 const locationId = ref('');
-const equipment = ref<AvailabilityEquipment[]>([]);
+const equipmentGroups = ref<AvailabilityEquipmentGroup[]>([]);
 const kits = ref<AvailabilityKit[]>([]);
 const unavailableEquipment = ref<UnavailableEquipment[]>([]);
 const unavailableKits = ref<Array<AvailabilityKit & { reason: string }>>([]);
@@ -316,6 +314,9 @@ const selectedEquipmentList = computed(() => [
     ...selectedEquipment.value.values(),
 ]);
 const selectedKitList = computed(() => [...selectedKits.value.values()]);
+const selectedEquipmentIds = computed(
+    () => new Set(selectedEquipment.value.keys()),
+);
 const selectedCount = computed(
     () =>
         selectedEquipmentList.value.length +
@@ -449,7 +450,7 @@ async function loadAvailability() {
     availabilityError.value = null;
 
     if (!startsAt.value || !endsAt.value || endsAt.value <= startsAt.value) {
-        equipment.value = [];
+        equipmentGroups.value = [];
         kits.value = [];
         vehicleAvailability.value = [];
         await cancelActiveRequest();
@@ -489,7 +490,7 @@ async function loadAvailability() {
             return;
         }
 
-        equipment.value = response.equipment;
+        equipmentGroups.value = response.equipment_groups;
         kits.value = response.kits;
         unavailableEquipment.value = response.unavailable_equipment;
         unavailableKits.value = response.unavailable_kits;
@@ -777,7 +778,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                 2 · Matériel
                             </p>
                             <h2 class="mt-1 text-lg font-semibold">
-                                Composer la sélection disponible
+                                De quoi avez-vous besoin ?
                             </h2>
                         </div>
 
@@ -795,7 +796,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                     v-model="search"
                                     type="search"
                                     class="pl-9"
-                                    placeholder="Nom, identifiant, marque…"
+                                    placeholder="Caméra, micro, trépied, marque…"
                                     enterkeyhint="search"
                                     @keydown.enter.prevent="loadAvailability"
                                 />
@@ -1023,61 +1024,19 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                 id="available-equipment-title"
                                 class="text-sm leading-none font-medium"
                             >
-                                Matériel individuel disponible
+                                Matériel disponible par type
                             </h3>
-                            <div
-                                v-if="equipment.length"
-                                class="grid grid-cols-1 gap-2 sm:grid-cols-2"
-                                role="group"
+                            <p class="text-muted-foreground -mt-1 text-xs">
+                                Indiquez la quantité voulue : Kizai attribue les
+                                unités libres sur la période.
+                            </p>
+                            <EquipmentTypePicker
+                                v-if="equipmentGroups.length"
+                                :groups="equipmentGroups"
+                                :selected-ids="selectedEquipmentIds"
                                 aria-labelledby="available-equipment-title"
-                            >
-                                <button
-                                    v-for="item in equipment"
-                                    :key="item.id"
-                                    type="button"
-                                    class="hover:border-primary hover:bg-primary/5 flex gap-3 rounded-lg border p-3 text-left"
-                                    :class="{
-                                        'border-primary bg-primary/5':
-                                            selectedEquipment.has(item.id),
-                                    }"
-                                    :aria-pressed="
-                                        selectedEquipment.has(item.id)
-                                    "
-                                    @click="toggleEquipment(item)"
-                                >
-                                    <CatalogImage
-                                        :src="item.image_url"
-                                        :alt="item.name"
-                                        class="size-14 rounded-lg border"
-                                    />
-                                    <span class="min-w-0 flex-1 text-sm">
-                                        <span
-                                            class="text-primary font-mono text-xs font-semibold"
-                                            >{{ item.asset_tag }}</span
-                                        >
-                                        <span
-                                            class="block truncate font-medium"
-                                            >{{ item.name }}</span
-                                        >
-                                        <span
-                                            class="text-muted-foreground block text-xs"
-                                            >{{
-                                                item.category ??
-                                                'Sans catégorie'
-                                            }}
-                                            ·
-                                            {{
-                                                item.location ??
-                                                'Aucun emplacement'
-                                            }}</span
-                                        >
-                                    </span>
-                                    <Check
-                                        v-if="selectedEquipment.has(item.id)"
-                                        class="text-primary size-5 shrink-0"
-                                    />
-                                </button>
-                            </div>
+                                @toggle="toggleEquipment"
+                            />
                             <p
                                 v-else-if="
                                     startsAt &&
@@ -1243,7 +1202,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                 </div>
 
                 <aside
-                    class="bg-card grid gap-4 rounded-xl border p-5 shadow-sm lg:sticky lg:top-6"
+                    class="bg-card grid min-w-0 grid-cols-1 gap-4 rounded-xl border p-5 shadow-sm lg:sticky lg:top-6"
                 >
                     <div>
                         <p
@@ -1258,7 +1217,10 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                             éléments estimés
                         </p>
                     </div>
-                    <div v-if="selectedKitList.length" class="grid gap-2">
+                    <div
+                        v-if="selectedKitList.length"
+                        class="grid grid-cols-1 gap-2"
+                    >
                         <p class="text-xs font-semibold">Kits</p>
                         <button
                             v-for="kit in selectedKitList"
@@ -1277,7 +1239,10 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                             <X class="size-3.5 shrink-0" />
                         </button>
                     </div>
-                    <div v-if="selectedEquipmentList.length" class="grid gap-2">
+                    <div
+                        v-if="selectedEquipmentList.length"
+                        class="grid grid-cols-1 gap-2"
+                    >
                         <p class="text-xs font-semibold">Matériel individuel</p>
                         <button
                             v-for="item in selectedEquipmentList"
