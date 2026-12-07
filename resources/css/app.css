@@ -718,3 +718,25 @@ select.text-white:not([multiple]):not([size]):not(.appearance-none) {
         padding-right: 0.75rem;
     }
 }
+
+/*
+  iOS Safari gives native date and time fields an intrinsic width that ignores
+  their container. Dropping the native appearance there lets them shrink; the
+  system picker still opens on tap.
+*/
+@supports (-webkit-touch-callout: none) {
+    input:is(
+        [type='date'],
+        [type='datetime-local'],
+        [type='month'],
+        [type='time'],
+        [type='week']
+    ) {
+        -webkit-appearance: none;
+        appearance: none;
+    }
+
+    input::-webkit-date-and-time-value {
+        text-align: start;
+    }
+}
