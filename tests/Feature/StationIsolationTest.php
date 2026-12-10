@@ -289,8 +289,13 @@ class StationIsolationTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('stations/Settings')
-                ->where('locationTypes', $locationTypes)
                 ->where('canUpdateStation', true));
+
+        $this->get(route('locations.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('stations/Locations')
+                ->where('locationTypes', $locationTypes));
 
         foreach (LocationType::cases() as $type) {
             $this->post(route('locations.store'), [

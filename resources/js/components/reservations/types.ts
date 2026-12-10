@@ -7,7 +7,12 @@ export type AvailabilityEquipment = {
     location: string | null;
 };
 
-/** Free equipment of one type (same category, manufacturer and model), units in the order they are taken. */
+/** A unit that cannot be booked for the period, with the reason shown to the user. */
+export type UnavailableAvailabilityEquipment = AvailabilityEquipment & {
+    reason: string;
+};
+
+/** Equipment of one type (same category, manufacturer and model), free units in the order they are taken. */
 export type AvailabilityEquipmentGroup = {
     key: string;
     category: string | null;
@@ -18,4 +23,6 @@ export type AvailabilityEquipmentGroup = {
     image_url: string | null;
     available_count: number;
     items: AvailabilityEquipment[];
+    /** Units of the type that are booked, out or in maintenance for the period (never selectable here). */
+    unavailable_items: UnavailableAvailabilityEquipment[];
 };

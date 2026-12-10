@@ -30,6 +30,12 @@ export type StationCategory = EquipmentCategory & {
     items_count: number;
 };
 
+export type StationSettingsSection = {
+    key: string;
+    title: string;
+    href: string;
+};
+
 export type LocationTypeOption = {
     value: string;
     label: string;

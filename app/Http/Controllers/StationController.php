@@ -2,19 +2,16 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Stations\BuildStationSettingsSections;
 use App\Actions\Stations\CreateStation;
 use App\Actions\Stations\InviteStationMember;
 use App\Actions\Stations\RemoveStationMember;
 use App\Actions\Stations\SwitchStation;
 use App\Actions\Stations\UpdateStationMember;
-use App\Enums\LocationType;
 use App\Enums\MembershipRole;
 use App\Http\Requests\Stations\StoreStationRequest;
 use App\Http\Requests\Stations\UpdateStationMemberRequest;
 use App\Http\Requests\Stations\UpdateStationRequest;
-use App\Models\EquipmentCategory;
-use App\Models\EquipmentItem;
-use App\Models\Location;
 use App\Models\Station;
 use App\Models\StationInvitation;
 use App\Models\User;
@@ -54,7 +51,7 @@ class StationController extends Controller
         return $this->withSuccessToast(to_route('dashboard'), "Station active : {$station->name}.");
     }
 
-    public function edit(Request $request): Response
+    public function edit(Request $request, BuildStationSettingsSections $sections): Response
     {
         $station = $this->currentStation($request);
         Gate::authorize('manageMembers', $station);
@@ -63,12 +60,6 @@ class StationController extends Controller
         $actor = $request->user();
         $actorOwnsStation = $actor->ownsStation($station);
         $canUpdateStation = $actor->can('update', $station);
-        $kitCountsByLocation = $station->kits()
-            ->whereNull('archived_at')
-            ->whereNotNull('home_location_id')
-            ->selectRaw('home_location_id, count(*) as kits_count')
-            ->groupBy('home_location_id')
-            ->pluck('kits_count', 'home_location_id');
 
         $members = $station->users()->orderBy('name')->get()->map(function (User $user) use ($actorOwnsStation): array {
             $membership = $user->getRelation('pivot');
@@ -106,37 +97,10 @@ class StationController extends Controller
                 ])
                 ->values(),
             'invitationExpiryDays' => InviteStationMember::expiryDays(),
+            'sections' => $sections->handle($actor),
             'timezones' => $canUpdateStation ? timezone_identifiers_list() : [],
-            'locations' => $station->locations()->withCount('equipmentItems')->orderBy('name')->get()
-                ->map(fn (Location $location): array => [
-                    'id' => $location->id,
-                    'name' => $location->name,
-                    'type' => $location->type->value,
-                    'address' => $location->address,
-                    'notes' => $location->notes,
-                    'is_active' => $location->is_active,
-                    'items_count' => (int) $location->getAttribute('equipment_items_count'),
-                    'kits_count' => (int) ($kitCountsByLocation[$location->id] ?? 0),
-                ])
-                ->values(),
-            'locationTypes' => collect(LocationType::cases())->map(fn (LocationType $type): array => [
-                'value' => $type->value,
-                'label' => $type->label(),
-            ])->values(),
-            'categories' => $station->equipmentCategories()->withCount('equipmentItems')->orderBy('name')->get()
-                ->map(fn (EquipmentCategory $category): array => [
-                    'id' => $category->id,
-                    'name' => $category->name,
-                    'color' => $category->color,
-                    'is_active' => $category->is_active,
-                    'items_count' => (int) $category->getAttribute('equipment_items_count'),
-                ])
-                ->values(),
             'canManageMembers' => $actor->managesStation($station),
             'canUpdateStation' => $canUpdateStation,
-            'canViewEquipment' => $actor->can('viewAny', EquipmentItem::class),
-            'canManageLocations' => $actor->can('create', Location::class),
-            'canManageCategories' => $actor->can('create', EquipmentCategory::class),
         ]);
     }
 

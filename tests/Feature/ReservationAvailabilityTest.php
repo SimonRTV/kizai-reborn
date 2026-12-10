@@ -81,7 +81,7 @@ class ReservationAvailabilityTest extends TestCase
             ->assertJsonPath('equipment.0.category', $this->category->name)
             ->assertJsonPath('equipment.0.location', $this->location->name)
             ->assertJsonPath('unavailable_equipment.0.id', $blocked->id)
-            ->assertJsonPath('unavailable_equipment.0.reason', 'Indisponible pour cette période.')
+            ->assertJsonPath('unavailable_equipment.0.reason', "Déjà réservé du {$this->stationDisplay($startsAt)} au {$this->stationDisplay($endsAt)}.")
             ->assertJsonPath('unavailable_equipment.0.alternatives.0.id', $alternative->id)
             ->assertJsonPath('unavailable_equipment_item_ids.0', $blocked->id);
     }
@@ -372,6 +372,121 @@ class ReservationAvailabilityTest extends TestCase
         $this->assertSame([$otherModel->id], array_column(collect($groups)->firstWhere('manufacturer', 'Canon')['items'], 'id'));
     }
 
+    public function test_booked_units_stay_listed_in_their_type_with_the_reason_but_are_never_offered(): void
+    {
+        $startsAt = now()->addDay()->startOfHour();
+        $endsAt = $startsAt->addHours(4);
+        $type = ['equipment_category_id' => $this->category->id, 'manufacturer' => 'Sony', 'model' => 'FX6'];
+        $booked = EquipmentItem::factory()->for($this->station)->create([...$type, 'asset_tag' => 'CAM-001', 'name' => 'Caméra cinéma 01']);
+        $free = EquipmentItem::factory()->for($this->station)->create([...$type, 'asset_tag' => 'CAM-002', 'name' => 'Caméra cinéma 02']);
+        $onlyUnit = EquipmentItem::factory()->for($this->station)->create([
+            'equipment_category_id' => $this->category->id,
+            'manufacturer' => 'DJI',
+            'model' => 'Ronin',
+            'asset_tag' => 'GIM-001',
+            'name' => 'Stabilisateur',
+        ]);
+        $reservation = Reservation::factory()->for($this->station)->create([
+            'requested_by_id' => $this->user->id,
+            'responsible_user_id' => $this->user->id,
+            'status' => 'approved',
+            'starts_at' => $startsAt->subHour(),
+            'ends_at' => $endsAt->addHour(),
+        ]);
+        $reservation->items()->createMany([['equipment_item_id' => $booked->id], ['equipment_item_id' => $onlyUnit->id]]);
+        $reason = "Déjà réservé du {$this->stationDisplay($startsAt->subHour())} au {$this->stationDisplay($endsAt->addHour())}.";
+
+        $response = $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $this->stationLocal($startsAt),
+                'ends_at' => $this->stationLocal($endsAt),
+            ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'equipment')
+            ->assertJsonPath('equipment.0.id', $free->id)
+            ->assertJsonCount(0, 'unavailable_equipment')
+            ->assertJsonCount(2, 'equipment_groups');
+        $groups = collect($response->json('equipment_groups'));
+
+        $sony = $groups->firstWhere('manufacturer', 'Sony');
+        $this->assertSame(1, $sony['available_count']);
+        $this->assertSame([$free->id], array_column($sony['items'], 'id'));
+        $this->assertSame([$booked->id => $reason], array_column($sony['unavailable_items'], 'reason', 'id'));
+
+        // A type without any free unit is still listed, so the form can tell why it cannot be booked.
+        $gimbal = $groups->firstWhere('manufacturer', 'DJI');
+        $this->assertSame('Stabilisateur', $gimbal['name']);
+        $this->assertSame(0, $gimbal['available_count']);
+        $this->assertSame([], $gimbal['items']);
+        $this->assertSame([$onlyUnit->id => $reason], array_column($gimbal['unavailable_items'], 'reason', 'id'));
+    }
+
+    public function test_units_in_maintenance_stay_listed_with_the_reason_until_their_expected_return(): void
+    {
+        $manager = $this->createStationMember($this->station, 'manager');
+        $backOn = now($this->station->timezone)->addDays(4)->startOfDay();
+        $onTheBench = EquipmentItem::factory()->for($this->station)->inMaintenance()->create(['asset_tag' => 'A-BENCH', 'name' => 'Micro A']);
+        EquipmentIssue::factory()->for($this->station)->create([
+            'equipment_item_id' => $onTheBench->id,
+            'opened_by_id' => $manager->id,
+            'expected_back_on' => $backOn->toDateString(),
+        ]);
+        $withoutDate = EquipmentItem::factory()->for($this->station)->inMaintenance()->create(['asset_tag' => 'B-BENCH', 'name' => 'Micro B']);
+        EquipmentItem::factory()->for($this->station)->retired()->create(['name' => 'Retiré']);
+        EquipmentItem::factory()->for($this->station)->missing()->create(['name' => 'Manquant']);
+
+        $groups = $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $backOn->subDay()->setTime(9, 0)->format('Y-m-d H:i'),
+                'ends_at' => $backOn->subDay()->setTime(17, 0)->format('Y-m-d H:i'),
+            ]))
+            ->assertOk()
+            ->assertJsonCount(0, 'equipment')
+            ->assertJsonCount(2, 'equipment_groups')
+            ->json('equipment_groups');
+
+        $this->assertEquals([
+            $onTheBench->id => "En maintenance jusqu’au {$backOn->format('d.m.Y')}.",
+            $withoutDate->id => 'En maintenance.',
+        ], collect($groups)->flatMap(fn (array $group): array => $group['unavailable_items'])->pluck('reason', 'id')->all());
+        $this->assertSame([0, 0], array_column($groups, 'available_count'));
+
+        // From the expected return date the unit is offered again.
+        $groups = $this->getJson(route('reservations.availability', [
+            'starts_at' => $backOn->setTime(9, 0)->format('Y-m-d H:i'),
+            'ends_at' => $backOn->setTime(17, 0)->format('Y-m-d H:i'),
+        ]))
+            ->assertOk()
+            ->assertJsonPath('equipment.0.id', $onTheBench->id)
+            ->json('equipment_groups');
+
+        $this->assertSame([$withoutDate->id], collect($groups)->flatMap(fn (array $group): array => $group['unavailable_items'])->pluck('id')->all());
+    }
+
+    public function test_equipment_out_on_an_overdue_loan_is_listed_as_not_returned_yet(): void
+    {
+        $overdueCamera = EquipmentItem::factory()->for($this->station)->checkedOut()->create(['asset_tag' => 'CAM-LATE']);
+        $overdue = Reservation::factory()->for($this->station)->create([
+            'requested_by_id' => $this->user->id,
+            'responsible_user_id' => $this->user->id,
+            'status' => 'checked_out',
+            'starts_at' => now()->subDays(2),
+            'ends_at' => now()->subDay(),
+        ]);
+        $overdue->items()->create(['equipment_item_id' => $overdueCamera->id, 'status' => 'issued']);
+
+        $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $this->stationLocal(now()),
+                'ends_at' => $this->stationLocal(now()->addHours(3)),
+            ]))
+            ->assertOk()
+            ->assertJsonCount(0, 'equipment')
+            ->assertJsonPath('equipment_groups.0.available_count', 0)
+            ->assertJsonPath('equipment_groups.0.unavailable_items.0.id', $overdueCamera->id)
+            ->assertJsonPath('equipment_groups.0.unavailable_items.0.reason', 'Actuellement sorti et pas encore retourné.');
+    }
+
     public function test_equipment_without_a_manufacturer_or_model_is_only_grouped_with_units_of_the_same_name(): void
     {
         $untyped = ['equipment_category_id' => $this->category->id, 'manufacturer' => null, 'model' => null];
@@ -463,5 +578,10 @@ class ReservationAvailabilityTest extends TestCase
     private function stationLocal(CarbonInterface $moment): string
     {
         return $moment->setTimezone($this->station->timezone)->format('Y-m-d H:i');
+    }
+
+    private function stationDisplay(CarbonInterface $moment): string
+    {
+        return $moment->setTimezone($this->station->timezone)->format('d.m.Y H:i');
     }
 }

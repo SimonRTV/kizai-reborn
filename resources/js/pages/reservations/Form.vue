@@ -1024,11 +1024,13 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                 id="available-equipment-title"
                                 class="text-sm leading-none font-medium"
                             >
-                                Matériel disponible par type
+                                Matériel par type
                             </h3>
                             <p class="text-muted-foreground -mt-1 text-xs">
                                 Indiquez la quantité voulue : Kizai attribue les
-                                unités libres sur la période.
+                                unités libres sur la période. Le matériel déjà
+                                réservé ou en maintenance reste affiché, avec la
+                                raison de son indisponibilité.
                             </p>
                             <EquipmentTypePicker
                                 v-if="equipmentGroups.length"
@@ -1045,8 +1047,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                 "
                                 class="bg-muted text-muted-foreground rounded-lg p-4 text-sm"
                             >
-                                Aucun matériel ne correspond aux filtres et à
-                                cette période.
+                                Aucun matériel ne correspond aux filtres.
                             </p>
                             <InputError
                                 :message="

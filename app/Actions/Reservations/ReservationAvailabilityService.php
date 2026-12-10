@@ -31,7 +31,9 @@ use Illuminate\Support\Str;
  * (VehicleLoadoutAvailability), while a flight case stays unavailable as soon as one member is.
  *
  * `equipment_groups` gathers the free equipment by type (same category, manufacturer and model, or same name
- * when neither is filled in), so a booking can ask for "2 of these" without naming the units.
+ * when neither is filled in), so a booking can ask for "2 of these" without naming the units. The units of
+ * a type that are booked, out or in maintenance for the period stay listed apart (`unavailable_items`), each
+ * with the reason, so the form shows why they cannot be picked; a type without any free unit is still listed.
  *
  * @phpstan-import-type LeftOutFittedItem from VehicleLoadoutAvailability
  */
@@ -80,23 +82,13 @@ class ReservationAvailabilityService
             ->get();
         $candidateEquipment = $matchingEquipment->merge($selectedEquipment)->unique('id')->values();
         $indivisible = $this->memberships->forEquipment($station, $candidateEquipment->pluck('id')->all());
-        $operationalBlockers = $this->operationalBlockers($station, $candidateEquipment, $startsAt);
+        $blockerDetails = $this->blockers->forPeriodStartingAt($station, $candidateEquipment, $startsAt);
+        $operationalBlockers = array_map(fn (array $blocker): string => $blocker['label'], $blockerDetails);
         $conflicts = $candidateEquipment->isEmpty()
             ? collect()
             : $this->conflicts->find($station, $candidateEquipment->pluck('id')->all(), $startsAt, $endsAt, $data['reservation_id']);
         $blockedIds = $conflicts
             ->flatMap(fn (Reservation $conflict) => $conflict->items->pluck('equipment_item_id'))
-            ->unique()
-            ->values();
-        $bookedIds = $conflicts
-            ->filter(fn (Reservation $conflict): bool => $this->conflicts->bookedPeriodOverlaps($conflict, $startsAt, $endsAt))
-            ->flatMap(fn (Reservation $conflict) => $conflict->items->pluck('equipment_item_id'))
-            ->unique()
-            ->values();
-        $awaitingInspectionIds = $conflicts
-            ->flatMap(fn (Reservation $conflict) => $conflict->items
-                ->filter(fn (ReservationItem $line): bool => $line->status === ReservationItemStatus::ReturnReported)
-                ->pluck('equipment_item_id'))
             ->unique()
             ->values();
         $availableEquipment = $candidateEquipment
@@ -107,6 +99,13 @@ class ReservationAvailabilityService
         $freeMatchingEquipment = $matchingEquipment
             ->filter(fn (EquipmentItem $equipment): bool => $availableIds->has($equipment->id))
             ->values();
+        $reasonFor = fn (EquipmentItem $equipment): string => $this->unavailabilityReason($station, $equipment, $indivisible, $operationalBlockers, $conflicts, $startsAt, $endsAt);
+        $unavailableReasons = $matchingEquipment
+            ->reject(fn (EquipmentItem $equipment): bool => $availableIds->has($equipment->id)
+                || isset($indivisible[$equipment->id])
+                || ($blockerDetails[$equipment->id]['reason'] ?? 'maintenance') !== 'maintenance')
+            ->mapWithKeys(fn (EquipmentItem $equipment): array => [$equipment->id => $reasonFor($equipment)])
+            ->all();
         $resultEquipment = $freeMatchingEquipment
             ->take(self::EQUIPMENT_LIST_LIMIT)
             ->map(fn (EquipmentItem $equipment): array => $this->equipmentPayload($equipment))
@@ -149,15 +148,7 @@ class ReservationAvailabilityService
         $selectedIds = $selectedEquipment->pluck('id')->flip();
         $unavailableEquipment = $selectedEquipment
             ->reject(fn (EquipmentItem $equipment): bool => $availableEquipment->contains('id', $equipment->id))
-            ->map(function (EquipmentItem $equipment) use ($selectedIds, $availableEquipment, $operationalBlockers, $blockedIds, $bookedIds, $awaitingInspectionIds, $indivisible): array {
-                $blockedByCustodyOnly = $blockedIds->contains($equipment->id) && ! $bookedIds->contains($equipment->id);
-                $reason = match (true) {
-                    isset($indivisible[$equipment->id]) => $this->memberships->reason($indivisible[$equipment->id]),
-                    isset($operationalBlockers[$equipment->id]) => Str::ucfirst($operationalBlockers[$equipment->id]).'.',
-                    $blockedByCustodyOnly && $awaitingInspectionIds->contains($equipment->id) => 'Inspection du retour en attente.',
-                    $blockedByCustodyOnly => 'Actuellement sorti et pas encore retourné.',
-                    default => 'Indisponible pour cette période.',
-                };
+            ->map(function (EquipmentItem $equipment) use ($selectedIds, $availableEquipment, $reasonFor): array {
                 $alternatives = $availableEquipment
                     ->where('equipment_category_id', $equipment->equipment_category_id)
                     ->reject(fn (EquipmentItem $alternative): bool => $selectedIds->has($alternative->id))
@@ -167,7 +158,7 @@ class ReservationAvailabilityService
                     ->values()
                     ->all();
 
-                return [...$this->equipmentPayload($equipment), 'reason' => $reason, 'alternatives' => $alternatives];
+                return [...$this->equipmentPayload($equipment), 'reason' => $reasonFor($equipment), 'alternatives' => $alternatives];
             })
             ->values();
         $unavailableKits = $selectedKits->reject($kitIsAvailable)->map(fn (Kit $kit): array => [
@@ -177,7 +168,7 @@ class ReservationAvailabilityService
 
         return [
             'equipment' => array_values($resultEquipment->all()),
-            'equipment_groups' => $this->equipmentGroups($freeMatchingEquipment),
+            'equipment_groups' => $this->equipmentGroups($matchingEquipment->filter(fn (EquipmentItem $equipment): bool => $availableIds->has($equipment->id) || isset($unavailableReasons[$equipment->id]))->values(), $unavailableReasons),
             'kits' => array_values($resultKits->all()),
             'unavailable_equipment' => array_values($unavailableEquipment->all()),
             'unavailable_kits' => array_values($unavailableKits->all()),
@@ -272,23 +263,69 @@ class ReservationAvailabilityService
     }
 
     /**
-     * The free equipment gathered by type, each with its units in asset tag order: the booking form turns
+     * Why a unit cannot be booked for the period (French, with a final period): its indivisible kit, its
+     * operational state, a loan that is still out, or the booked period it overlaps (period only, as in the
+     * read-only station calendar).
+     *
+     * @param  array<string, array{kit_id: string, kit_asset_tag: string, kit_name: string, vehicle_id: string|null, vehicle_plate: string|null}>  $indivisible
+     * @param  array<string, string>  $operationalBlockers
+     * @param  iterable<Reservation>  $conflicts  As returned by ReservationConflictService::find (blocking lines only).
+     */
+    private function unavailabilityReason(Station $station, EquipmentItem $equipment, array $indivisible, array $operationalBlockers, iterable $conflicts, CarbonInterface $startsAt, CarbonInterface $endsAt): string
+    {
+        if (isset($indivisible[$equipment->id])) {
+            return $this->memberships->reason($indivisible[$equipment->id]);
+        }
+
+        if (isset($operationalBlockers[$equipment->id])) {
+            return Str::ucfirst($operationalBlockers[$equipment->id]).'.';
+        }
+
+        $blocking = collect($conflicts)->filter(fn (Reservation $conflict): bool => $conflict->items->contains('equipment_item_id', $equipment->id));
+        $booked = $blocking->first(fn (Reservation $conflict): bool => $this->conflicts->bookedPeriodOverlaps($conflict, $startsAt, $endsAt));
+
+        if ($booked instanceof Reservation) {
+            $format = fn (CarbonInterface $moment): string => $moment->toImmutable()->setTimezone($station->timezone)->format('d.m.Y H:i');
+
+            return "Déjà réservé du {$format($booked->starts_at)} au {$format($booked->ends_at)}.";
+        }
+
+        if ($blocking->isEmpty()) {
+            return 'Indisponible pour cette période.';
+        }
+
+        $awaitingInspection = $blocking->contains(fn (Reservation $conflict): bool => $conflict->items->contains(
+            fn (ReservationItem $line): bool => $line->equipment_item_id === $equipment->id && $line->status === ReservationItemStatus::ReturnReported,
+        ));
+
+        return $awaitingInspection ? 'Inspection du retour en attente.' : 'Actuellement sorti et pas encore retourné.';
+    }
+
+    /**
+     * The equipment gathered by type, each with its free units in asset tag order: the booking form turns
      * a quantity into the first units of the list. `name` is what the unit names have in common
      * ("Caméra cinéma" for "Caméra cinéma 01" and "Caméra cinéma 05"), when they share a prefix.
+     * `unavailable_items` holds the units of the type that cannot be booked for the period, with the reason.
      *
-     * @param  Collection<int, EquipmentItem>  $equipment
-     * @return list<array{key: string, category: string|null, name: string|null, manufacturer: string|null, model: string|null, image_url: string|null, available_count: int, items: list<array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null}>}>
+     * @param  Collection<int, EquipmentItem>  $equipment  Free and unavailable units alike.
+     * @param  array<string, string>  $unavailableReasons  Reason keyed by the id of each unavailable unit.
+     * @return list<array{key: string, category: string|null, name: string|null, manufacturer: string|null, model: string|null, image_url: string|null, available_count: int, items: list<array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null}>, unavailable_items: list<array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null, reason: string}>}>
      */
-    private function equipmentGroups(Collection $equipment): array
+    private function equipmentGroups(Collection $equipment, array $unavailableReasons): array
     {
         return array_values($equipment
             ->groupBy(fn (EquipmentItem $item): string => $this->groupKey($item))
-            ->map(function (Collection $units, string $key): array {
+            ->map(function (Collection $units, string $key) use ($unavailableReasons): array {
                 /** @var EquipmentItem $first */
                 $first = $units->first();
-                $items = $units
+                $payloads = $units
                     ->sortBy(fn (EquipmentItem $item): string => mb_strtolower($item->asset_tag), SORT_NATURAL)
                     ->map(fn (EquipmentItem $item): array => $this->equipmentPayload($item))
+                    ->values();
+                $items = $payloads->reject(fn (array $item): bool => isset($unavailableReasons[$item['id']]))->values()->all();
+                $unavailableItems = $payloads
+                    ->filter(fn (array $item): bool => isset($unavailableReasons[$item['id']]))
+                    ->map(fn (array $item): array => [...$item, 'reason' => $unavailableReasons[$item['id']]])
                     ->values()
                     ->all();
 
@@ -298,9 +335,10 @@ class ReservationAvailabilityService
                     'name' => $this->commonName($units->pluck('name')->all()),
                     'manufacturer' => $this->filledText($first->manufacturer),
                     'model' => $this->filledText($first->model),
-                    'image_url' => collect($items)->pluck('image_url')->filter()->first(),
+                    'image_url' => $payloads->pluck('image_url')->filter()->first(),
                     'available_count' => count($items),
                     'items' => $items,
+                    'unavailable_items' => $unavailableItems,
                 ];
             })
             ->sortBy(fn (array $group): string => mb_strtolower(implode(' ', [

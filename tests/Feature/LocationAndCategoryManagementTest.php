@@ -106,7 +106,7 @@ class LocationAndCategoryManagementTest extends TestCase
         $this->assertFalse($category->is_active);
     }
 
-    public function test_settings_list_locations_and_categories_alphabetically(): void
+    public function test_location_and_category_pages_list_their_records_alphabetically(): void
     {
         $station = $this->createStation();
         $owner = $this->createStationMember($station, 'owner');
@@ -116,20 +116,66 @@ class LocationAndCategoryManagementTest extends TestCase
         EquipmentCategory::factory()->for($station)->create(['name' => 'Audio']);
 
         $this->actingAs($owner)
+            ->get(route('locations.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('stations/Locations')
+                ->where('station', ['id' => $station->id, 'name' => $station->name])
+                ->has('locations', 2)
+                ->where('locations.0.name', 'Atelier')
+                ->where('locations.1.name', 'Zénith')
+                ->missing('categories'));
+
+        $this->get(route('equipment-categories.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('stations/Categories')
+                ->where('station', ['id' => $station->id, 'name' => $station->name])
+                ->has('categories', 2)
+                ->where('categories.0.name', 'Audio')
+                ->where('categories.1.name', 'Son')
+                ->where('categories.1.color', null)
+                ->missing('locations'));
+    }
+
+    public function test_station_settings_no_longer_carry_locations_and_categories(): void
+    {
+        $station = $this->createStation();
+        $owner = $this->createStationMember($station, 'owner');
+        Location::factory()->for($station)->create();
+        EquipmentCategory::factory()->for($station)->create();
+
+        $this->actingAs($owner)
             ->get(route('station.edit'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->component('stations/Settings')
-                ->where('locations.0.name', 'Atelier')
-                ->where('locations.1.name', 'Zénith')
-                ->where('categories.0.name', 'Audio')
-                ->where('categories.1.name', 'Son')
-                ->where('categories.1.color', null)
-                ->where('canManageLocations', true)
-                ->where('canManageCategories', true));
+                ->missing('locations')
+                ->missing('locationTypes')
+                ->missing('categories'));
     }
 
-    public function test_settings_count_the_equipment_of_each_location_and_category(): void
+    public function test_station_settings_pages_link_to_each_other(): void
+    {
+        $manager = $this->createStationMember(role: 'manager');
+        $sections = [
+            ['key' => 'station', 'title' => 'Station et équipe', 'href' => '/station/settings'],
+            ['key' => 'locations', 'title' => 'Emplacements', 'href' => '/station/settings/locations'],
+            ['key' => 'categories', 'title' => 'Catégories', 'href' => '/station/settings/categories'],
+        ];
+
+        foreach (['station.edit', 'locations.index', 'equipment-categories.index'] as $route) {
+            $this->actingAs($manager)->get(route($route))->assertOk()
+                ->assertInertia(fn (Assert $page) => $page->where('sections', $sections));
+        }
+
+        $this->revokeMaterialPermission($manager, 'locations.manage');
+
+        $this->actingAs($manager)->get(route('station.edit'))->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->where('sections', [$sections[0], $sections[2]]));
+    }
+
+    public function test_location_and_category_pages_count_their_equipment(): void
     {
         $station = $this->createStation();
         $manager = $this->createStationMember($station, 'manager');
@@ -147,7 +193,7 @@ class LocationAndCategoryManagementTest extends TestCase
         EquipmentItem::factory()->for($foreignStation)->create(['current_location_id' => $foreignLocation->id]);
 
         $this->actingAs($manager)
-            ->get(route('station.edit'))
+            ->get(route('locations.index'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->has('locations', 2)
@@ -158,6 +204,11 @@ class LocationAndCategoryManagementTest extends TestCase
                 ->where('locations.1.is_active', false)
                 ->where('locations.1.items_count', 0)
                 ->where('locations.1.kits_count', 0)
+                ->where('canViewEquipment', true));
+
+        $this->get(route('equipment-categories.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
                 ->has('categories', 2)
                 ->where('categories.0.id', $cameras->id)
                 ->where('categories.0.items_count', 3)
@@ -170,9 +221,41 @@ class LocationAndCategoryManagementTest extends TestCase
             ->has('equipment.data', 3));
 
         $this->revokeMaterialPermission($manager, 'equipment.view');
-        $this->actingAs($manager)->get(route('station.edit'))->assertInertia(fn (Assert $page) => $page
+        $this->actingAs($manager)->get(route('locations.index'))->assertInertia(fn (Assert $page) => $page
             ->where('canViewEquipment', false)
             ->where('locations.0.items_count', 2));
+        $this->get(route('equipment-categories.index'))->assertInertia(fn (Assert $page) => $page
+            ->where('canViewEquipment', false)
+            ->where('categories.0.items_count', 3));
+    }
+
+    public function test_members_cannot_open_the_location_and_category_pages(): void
+    {
+        $member = $this->createStationMember(role: 'member');
+
+        $this->actingAs($member)->get(route('locations.index'))->assertForbidden();
+        $this->get(route('equipment-categories.index'))->assertForbidden();
+    }
+
+    public function test_managers_need_the_matching_permission_to_open_each_page(): void
+    {
+        $withoutLocations = $this->createStationMember(role: 'manager');
+        $this->revokeMaterialPermission($withoutLocations, 'locations.manage');
+
+        $this->actingAs($withoutLocations)->get(route('locations.index'))->assertForbidden();
+        $this->get(route('equipment-categories.index'))->assertOk();
+
+        $withoutCategories = $this->createStationMember(role: 'manager');
+        $this->revokeMaterialPermission($withoutCategories, 'equipment_categories.manage');
+
+        $this->actingAs($withoutCategories)->get(route('equipment-categories.index'))->assertForbidden();
+        $this->get(route('locations.index'))->assertOk();
+
+        $withoutStationSettings = $this->createStationMember(role: 'manager');
+        $this->revokeMaterialPermission($withoutStationSettings, 'stations.manage');
+
+        $this->actingAs($withoutStationSettings)->get(route('locations.index'))->assertForbidden();
+        $this->get(route('equipment-categories.index'))->assertForbidden();
     }
 
     public function test_members_cannot_manage_locations_or_categories(): void

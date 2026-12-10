@@ -46,6 +46,13 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
         Route::delete('station/invitations/{station_invitation}', [StationInvitationController::class, 'destroy'])
             ->name('station.invitations.destroy');
 
+        Route::get('station/settings/locations', [LocationController::class, 'index'])
+            ->name('locations.index')
+            ->withHead(title: 'Emplacements de la station');
+        Route::get('station/settings/categories', [EquipmentCategoryController::class, 'index'])
+            ->name('equipment-categories.index')
+            ->withHead(title: 'Catégories de matériel');
+
         Route::resource('locations', LocationController::class)->only(['store', 'update']);
         Route::resource('equipment-categories', EquipmentCategoryController::class)
             ->parameters(['equipment-categories' => 'equipment_category'])

@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { Check, ChevronDown, Minus, Plus } from '@lucide/vue';
+import { Ban, Check, ChevronDown, Minus, Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CatalogImage from '@/components/material/CatalogImage.vue';
 import { Button } from '@/components/ui/button';
 import type {
     AvailabilityEquipment,
     AvailabilityEquipmentGroup,
+    UnavailableAvailabilityEquipment,
 } from './types';
 
 /*
  * Free equipment by type: a quantity takes the first free units of the type, so nobody has to know
  * the asset tags. The quantity is read from the selection itself, and the units stay reachable
- * ("Choisir les unités") for whoever wants a precise one.
+ * ("Choisir les unités") for whoever wants a precise one. Units that are booked, out or in maintenance
+ * for the period stay listed with the reason, but cannot be picked; a type without any free unit shows
+ * its reasons right away.
  */
 const props = defineProps<{
     groups: AvailabilityEquipmentGroup[];
@@ -47,11 +50,35 @@ function modelLabel(group: AvailabilityEquipmentGroup): string {
 }
 
 function title(group: AvailabilityEquipmentGroup): string {
-    return group.name ?? (modelLabel(group) || group.items[0].name);
+    return (
+        group.name ??
+        (modelLabel(group) ||
+            (group.items[0] ?? group.unavailable_items[0]).name)
+    );
 }
 
 function subtitle(group: AvailabilityEquipmentGroup): string {
     return group.name ? modelLabel(group) : '';
+}
+
+function unitCount(count: number, label: string): string {
+    return `${count} ${label}${count > 1 ? 's' : ''}`;
+}
+
+/** The reasons of a type, each with the asset tags it applies to. */
+function unavailableReasons(
+    group: AvailabilityEquipmentGroup,
+): Array<{ reason: string; assetTags: string }> {
+    const byReason = new Map<string, UnavailableAvailabilityEquipment[]>();
+
+    for (const item of group.unavailable_items) {
+        byReason.set(item.reason, [...(byReason.get(item.reason) ?? []), item]);
+    }
+
+    return [...byReason.entries()].map(([reason, items]) => ({
+        reason,
+        assetTags: items.map((item) => item.asset_tag).join(', '),
+    }));
 }
 
 function selectedUnits(
@@ -111,6 +138,7 @@ function toggleGroup(key: string): void {
                     :class="{
                         'border-primary bg-primary/5':
                             selectedUnits(group).length,
+                        'bg-muted/40 border-dashed': !group.available_count,
                     }"
                 >
                     <div class="flex flex-wrap items-center gap-3 p-3">
@@ -118,6 +146,9 @@ function toggleGroup(key: string): void {
                             :src="group.image_url"
                             :alt="title(group)"
                             class="size-12 shrink-0 rounded-lg border"
+                            :class="{
+                                'opacity-60 grayscale': !group.available_count,
+                            }"
                         />
                         <div class="min-w-32 flex-1 text-sm">
                             <p class="font-medium">
@@ -129,12 +160,56 @@ function toggleGroup(key: string): void {
                             >
                                 {{ subtitle(group) }}
                             </p>
-                            <p class="text-xs font-medium">
-                                {{ group.available_count }} disponible{{
-                                    group.available_count > 1 ? 's' : ''
+                            <p
+                                v-if="group.available_count"
+                                class="text-xs font-medium"
+                            >
+                                {{
+                                    unitCount(
+                                        group.available_count,
+                                        'disponible',
+                                    )
                                 }}
+                                <span
+                                    v-if="group.unavailable_items.length"
+                                    class="text-kizai-terracotta"
+                                >
+                                    ·
+                                    {{
+                                        unitCount(
+                                            group.unavailable_items.length,
+                                            'indisponible',
+                                        )
+                                    }}
+                                </span>
                             </p>
+                            <div
+                                v-if="group.unavailable_items.length"
+                                class="mt-1 grid gap-1 text-xs"
+                            >
+                                <p
+                                    v-if="!group.available_count"
+                                    class="text-kizai-terracotta inline-flex items-center gap-1 font-semibold"
+                                >
+                                    <Ban
+                                        class="size-3.5 shrink-0"
+                                        aria-hidden="true"
+                                    />
+                                    Indisponible sur cette période
+                                </p>
+                                <p
+                                    v-for="entry in unavailableReasons(group)"
+                                    :key="entry.reason"
+                                    class="text-muted-foreground"
+                                >
+                                    <span class="font-mono">{{
+                                        entry.assetTags
+                                    }}</span>
+                                    · {{ entry.reason }}
+                                </p>
+                            </div>
                             <button
+                                v-if="group.available_count"
                                 type="button"
                                 class="text-primary mt-1 inline-flex min-h-6 items-center gap-1 text-xs font-medium"
                                 :aria-expanded="openGroups.has(group.key)"
@@ -151,6 +226,7 @@ function toggleGroup(key: string): void {
                             </button>
                         </div>
                         <div
+                            v-if="group.available_count"
                             class="ml-auto flex shrink-0 items-center gap-1"
                             role="group"
                             :aria-label="`Quantité · ${title(group)}`"
@@ -222,6 +298,30 @@ function toggleGroup(key: string): void {
                                 aria-hidden="true"
                             />
                         </button>
+                        <div
+                            v-for="item in group.unavailable_items"
+                            :key="item.id"
+                            class="bg-muted/40 flex min-h-11 items-center gap-2 rounded-lg border border-dashed p-2 text-xs"
+                        >
+                            <span class="min-w-0 flex-1">
+                                <span
+                                    class="text-muted-foreground font-mono font-semibold"
+                                    >{{ item.asset_tag }}</span
+                                >
+                                <span
+                                    class="text-muted-foreground block truncate"
+                                    >{{ item.name }}</span
+                                >
+                                <span
+                                    class="text-kizai-terracotta block font-medium"
+                                    >Indisponible · {{ item.reason }}</span
+                                >
+                            </span>
+                            <Ban
+                                class="text-kizai-terracotta size-4 shrink-0"
+                                aria-hidden="true"
+                            />
+                        </div>
                     </div>
                 </li>
             </ul>

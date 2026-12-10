@@ -120,6 +120,28 @@ class StationSettingsComponentsTest extends TestCase
         $this->assertStringContainsString('kits_count', $locationRow);
     }
 
+    public function test_locations_and_categories_have_their_own_settings_pages(): void
+    {
+        $settings = $this->source('resources/js/pages/stations/Settings.vue');
+        $locations = $this->source('resources/js/pages/stations/Locations.vue');
+        $categories = $this->source('resources/js/pages/stations/Categories.vue');
+        $navigation = $this->source('resources/js/components/stations/StationSettingsNav.vue');
+
+        $this->assertStringNotContainsString('StationLocationsPanel', $settings);
+        $this->assertStringNotContainsString('StationCategoriesPanel', $settings);
+        $this->assertStringContainsString('<StationLocationsPanel', $locations);
+        $this->assertStringContainsString('<StationCategoriesPanel', $categories);
+
+        foreach ([$settings, $locations, $categories] as $page) {
+            $this->assertStringContainsString('<PageHeader', $page);
+            $this->assertStringContainsString('<StationSettingsNav :sections="sections"', $page);
+            $this->assertStringNotContainsString('<Head', $page);
+        }
+
+        $this->assertStringContainsString("isCurrentUrl(section.href) ? 'page' : undefined", $navigation);
+        $this->assertStringNotContainsString('isCurrentOrParentUrl', $navigation);
+    }
+
     public function test_the_invitation_page_lets_another_account_sign_out(): void
     {
         $page = $this->source('resources/js/pages/invitations/Show.vue');

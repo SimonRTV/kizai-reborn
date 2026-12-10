@@ -4,16 +4,13 @@ import { computed, ref } from 'vue';
 import StationController from '@/actions/App/Http/Controllers/StationController';
 import StationInvitationController from '@/actions/App/Http/Controllers/StationInvitationController';
 import { ConfirmationAction, PageHeader } from '@/components/application';
-import StationCategoriesPanel from '@/components/stations/StationCategoriesPanel.vue';
 import StationIdentityForm from '@/components/stations/StationIdentityForm.vue';
-import StationLocationsPanel from '@/components/stations/StationLocationsPanel.vue';
+import StationSettingsNav from '@/components/stations/StationSettingsNav.vue';
 import StationTeamPanel from '@/components/stations/StationTeamPanel.vue';
 import type {
-    LocationTypeOption,
-    StationCategory,
     StationInvitationSummary,
-    StationLocation,
     StationMember,
+    StationSettingsSection,
 } from '@/components/stations/types';
 import type { Station } from '@/types';
 
@@ -32,16 +29,11 @@ const props = defineProps<{
     station: Station;
     members: StationMember[];
     invitations: StationInvitationSummary[];
-    locations: StationLocation[];
-    locationTypes: LocationTypeOption[];
-    categories: StationCategory[];
+    sections: StationSettingsSection[];
     invitationExpiryDays: number;
     timezones: string[];
     canManageMembers: boolean;
     canUpdateStation: boolean;
-    canViewEquipment: boolean;
-    canManageLocations: boolean;
-    canManageCategories: boolean;
 }>();
 
 const memberToRemove = ref<StationMember | null>(null);
@@ -158,8 +150,10 @@ function revokeInvitation(): void {
         >
             <PageHeader
                 title="Paramètres de la station"
-                :description="`Membres, emplacements enregistrés et catégories d’inventaire de ${station.name}.`"
+                :description="`Identité, membres et invitations de ${station.name}.`"
             />
+
+            <StationSettingsNav :sections="sections" />
 
             <StationIdentityForm
                 v-if="canUpdateStation"
@@ -181,23 +175,6 @@ function revokeInvitation(): void {
                 @revoke-invitation="askRevokeInvitation"
                 @resend-invitation="resendInvitation"
             />
-
-            <div
-                v-if="canManageLocations || canManageCategories"
-                class="grid grid-cols-1 gap-6 lg:grid-cols-2"
-            >
-                <StationLocationsPanel
-                    v-if="canManageLocations"
-                    :locations="locations"
-                    :location-types="locationTypes"
-                    :can-view-equipment="canViewEquipment"
-                />
-                <StationCategoriesPanel
-                    v-if="canManageCategories"
-                    :categories="categories"
-                    :can-view-equipment="canViewEquipment"
-                />
-            </div>
 
             <ConfirmationAction
                 v-model:open="removeMemberOpen"

@@ -112,6 +112,10 @@ class MaterialFormControlsTest extends TestCase
         $this->assertStringContainsString(':aria-pressed="selectedIds.has(item.id)"', $picker);
         $this->assertStringContainsString(':aria-label="`Ajouter un ${title(group)}`"', $picker);
         $this->assertStringContainsString(':aria-label="`Retirer un ${title(group)}`"', $picker);
+        $this->assertStringContainsString('v-for="item in group.unavailable_items"', $picker);
+        $this->assertStringContainsString('v-for="entry in unavailableReasons(group)"', $picker);
+        $this->assertStringContainsString('Indisponible · {{ item.reason }}', $picker);
+        $this->assertMatchesRegularExpression('/<div\s+v-if="group\.available_count"\s+class="[^"]*"\s+role="group"\s+:aria-label="`Quantité/', $picker);
     }
 
     public function test_reservation_form_can_keep_a_draft_and_never_prefills_the_conflict_override_reason(): void
