@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Link, setLayoutProps, useHttp } from '@inertiajs/vue3';
+import { Form, Link, setLayoutProps, useHttp, usePage } from '@inertiajs/vue3';
 import {
     AlertTriangle,
     ArrowLeft,
@@ -8,11 +8,19 @@ import {
     ChevronDown,
     Package,
     Repeat2,
+    RotateCcw,
     Search,
     Truck,
     X,
 } from '@lucide/vue';
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import {
+    computed,
+    nextTick,
+    onBeforeUnmount,
+    onMounted,
+    ref,
+    watch,
+} from 'vue';
 import ReservationAvailabilityController from '@/actions/App/Http/Controllers/ReservationAvailabilityController';
 import {
     create,
@@ -33,6 +41,16 @@ import type {
     AvailabilityEquipmentGroup,
     BlockingReservation,
 } from '@/components/reservations/types';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -154,8 +172,14 @@ function initialHandoffMode(): HandoffMode {
 }
 
 const selectedHandoffMode = ref<HandoffMode>(initialHandoffMode());
+/** True while a saved or initial state is written back: the prefill watchers must not react to it. */
+let applyingFormState = false;
 
 watch(selectedResponsibleUserId, () => {
+    if (applyingFormState) {
+        return;
+    }
+
     selectedHandoffMode.value = selectedResponsibleCanSelfService.value
         ? 'self_service'
         : 'manager';
@@ -203,6 +227,8 @@ const productionId = ref(
 );
 const title = ref(sourceReservation.value?.title ?? '');
 const destination = ref(sourceReservation.value?.destination ?? '');
+const purpose = ref(sourceReservation.value?.purpose ?? '');
+const conflictOverrideReason = ref('');
 const selectedProduction = computed(() =>
     props.productions.find(
         (production) => production.id === productionId.value,
@@ -250,7 +276,11 @@ function stationToday(): string {
     }).format(new Date());
 }
 
-watch(productionId, prefillFromProduction);
+watch(productionId, () => {
+    if (!applyingFormState) {
+        prefillFromProduction();
+    }
+});
 
 /** A new booking opened for a production (`?production=`) starts prefilled; edits and copies keep their own details. */
 if (!sourceReservation.value) {
@@ -265,6 +295,8 @@ const kits = ref<AvailabilityKit[]>([]);
 const unavailableEquipment = ref<UnavailableEquipment[]>([]);
 const unavailableKits = ref<Array<AvailabilityKit & { reason: string }>>([]);
 const availabilityError = ref<string | null>(null);
+/** Set when selected equipment or kits no longer exist and were taken out of the selection. */
+const selectionWasPruned = ref(false);
 const availabilityHttp = useHttp<Record<string, never>, AvailabilityResponse>();
 let activeRequest: Promise<AvailabilityResponse> | null = null;
 let requestSequence = 0;
@@ -449,6 +481,36 @@ async function cancelActiveRequest() {
     await request.catch(() => undefined);
 }
 
+/**
+ * Takes out of the selection the equipment and kits the availability query rejected because they no
+ * longer exist (a restored entry can be older than the catalogue).
+ */
+function dropRejectedSelection(
+    sentEquipmentIds: string[],
+    sentKitIds: string[],
+): boolean {
+    let dropped = false;
+
+    for (const field of Object.keys(availabilityHttp.errors)) {
+        const [, list, position] =
+            /^(equipment_item_ids|kit_ids)\.(\d+)$/.exec(field) ?? [];
+
+        if (!list) {
+            continue;
+        }
+
+        const selection =
+            list === 'kit_ids' ? selectedKits.value : selectedEquipment.value;
+        const sentIds = list === 'kit_ids' ? sentKitIds : sentEquipmentIds;
+
+        dropped = selection.delete(sentIds[Number(position)]) || dropped;
+    }
+
+    selectionWasPruned.value ||= dropped;
+
+    return dropped;
+}
+
 async function loadAvailability() {
     const sequence = ++requestSequence;
     availabilityError.value = null;
@@ -468,6 +530,8 @@ async function loadAvailability() {
         return;
     }
 
+    const sentEquipmentIds = selectedEquipmentList.value.map((item) => item.id);
+    const sentKitIds = selectedKitList.value.map((kit) => kit.id);
     const request = availabilityHttp.submit(
         ReservationAvailabilityController({
             query: {
@@ -477,10 +541,8 @@ async function loadAvailability() {
                 equipment_category_id: categoryId.value || undefined,
                 location_id: locationId.value || undefined,
                 reservation_id: props.reservation?.id,
-                equipment_item_ids: selectedEquipmentList.value.map(
-                    (item) => item.id,
-                ),
-                kit_ids: selectedKitList.value.map((kit) => kit.id),
+                equipment_item_ids: sentEquipmentIds,
+                kit_ids: sentKitIds,
                 production_id: productionId.value || undefined,
             },
         }),
@@ -488,9 +550,21 @@ async function loadAvailability() {
     activeRequest = request;
 
     try {
-        const response = await request;
+        // A rejected query (422) resolves without a response; its errors are kept on the request state.
+        const response = (await request) as AvailabilityResponse | undefined;
 
         if (activeRequest !== request) {
+            return;
+        }
+
+        if (!response) {
+            if (!dropRejectedSelection(sentEquipmentIds, sentKitIds)) {
+                throw new Error('Availability request rejected.');
+            }
+
+            activeRequest = null;
+            void loadAvailability();
+
             return;
         }
 
@@ -517,8 +591,246 @@ watch(
     [startsAt, endsAt, categoryId, locationId, productionId],
     () => void loadAvailability(),
 );
-onMounted(() => void loadAvailability());
 onBeforeUnmount(() => availabilityHttp.cancel());
+
+/*
+ * Local entry: a new booking being filled in is kept in the browser (per user, station and entry URL) so
+ * a reload or a later visit resumes it. It is dropped once the reservation is saved or the form reset.
+ */
+type FormState = {
+    productionId: string;
+    startsAt: string;
+    endsAt: string;
+    title: string;
+    purpose: string;
+    destination: string;
+    responsibleUserId: number;
+    handoffMode: HandoffMode;
+    vehicleId: string;
+    conflictOverrideReason: string;
+    equipment: AvailabilityEquipment[];
+    kits: AvailabilityKit[];
+};
+
+const page = usePage();
+const savedEntryKey = props.reservation
+    ? null
+    : `kizai.reservation-entry.v1.${page.props.auth.user.id}.${page.props.auth.activeStation?.id ?? 'none'}.${page.url}`;
+/** When the entry resumed on this visit was last saved (ISO date), `null` when the form started fresh. */
+const restoredEntrySavedAt = ref<string | null>(null);
+const resetDialogOpen = ref(false);
+let entryWasSubmitted = false;
+
+function currentFormState(): FormState {
+    return {
+        productionId: productionId.value,
+        startsAt: startsAt.value,
+        endsAt: endsAt.value,
+        title: title.value,
+        purpose: purpose.value,
+        destination: destination.value,
+        responsibleUserId: Number(selectedResponsibleUserId.value),
+        handoffMode: selectedHandoffMode.value,
+        vehicleId: vehicleId.value,
+        conflictOverrideReason: conflictOverrideReason.value,
+        equipment: selectedEquipmentList.value,
+        kits: selectedKitList.value,
+    };
+}
+
+/** What a fresh load of this page shows, to tell an untouched form apart and to reset to. */
+const initialFormState = JSON.stringify(currentFormState());
+const hasUnsavedEntry = computed(
+    () => JSON.stringify(currentFormState()) !== initialFormState,
+);
+const restoredEntryDate = computed(() =>
+    restoredEntrySavedAt.value
+        ? new Intl.DateTimeFormat('fr-CH', {
+              dateStyle: 'short',
+              timeStyle: 'short',
+          }).format(new Date(restoredEntrySavedAt.value))
+        : null,
+);
+
+async function applyFormState(state: FormState): Promise<void> {
+    applyingFormState = true;
+    productionId.value = state.productionId;
+    startsAt.value = state.startsAt;
+    endsAt.value = state.endsAt;
+    title.value = state.title;
+    purpose.value = state.purpose;
+    destination.value = state.destination;
+    selectedResponsibleUserId.value = state.responsibleUserId;
+    selectedHandoffMode.value = state.handoffMode;
+    vehicleId.value = state.vehicleId;
+    conflictOverrideReason.value = state.conflictOverrideReason;
+    selectedEquipment.value = new Map(
+        state.equipment.map((item) => [item.id, item]),
+    );
+    selectedKits.value = new Map(state.kits.map((kit) => [kit.id, kit]));
+    unavailableEquipment.value = [];
+    unavailableKits.value = [];
+    await nextTick();
+    applyingFormState = false;
+}
+
+/** Reads a saved entry, dropping what is malformed or refers to options that are no longer offered. */
+function readSavedEntry(): { savedAt: string; state: FormState } | null {
+    if (!savedEntryKey) {
+        return null;
+    }
+
+    try {
+        const saved = JSON.parse(localStorage.getItem(savedEntryKey) ?? 'null');
+        const state = saved?.state;
+
+        if (
+            typeof saved?.savedAt !== 'string' ||
+            Number.isNaN(Date.parse(saved.savedAt)) ||
+            typeof state !== 'object' ||
+            state === null
+        ) {
+            return null;
+        }
+
+        const text = (value: unknown): string =>
+            typeof value === 'string' ? value : '';
+        const selection = <T extends { id: string }>(value: unknown): T[] =>
+            Array.isArray(value)
+                ? value.filter(
+                      (entry): entry is T =>
+                          typeof entry?.id === 'string' &&
+                          typeof entry?.name === 'string' &&
+                          typeof entry?.asset_tag === 'string',
+                  )
+                : [];
+        const initial = JSON.parse(initialFormState) as FormState;
+        const responsible =
+            props.members.find(
+                (member) => member.id === Number(state.responsibleUserId),
+            ) ??
+            props.members.find(
+                (member) => member.id === initial.responsibleUserId,
+            );
+        const productionId = text(state.productionId);
+        const vehicleId = text(state.vehicleId);
+
+        return {
+            savedAt: saved.savedAt,
+            state: {
+                productionId: props.productions.some(
+                    (production) => production.id === productionId,
+                )
+                    ? productionId
+                    : '',
+                startsAt: text(state.startsAt),
+                endsAt: text(state.endsAt),
+                title: text(state.title),
+                purpose: text(state.purpose),
+                destination: text(state.destination),
+                responsibleUserId: responsible?.id ?? initial.responsibleUserId,
+                handoffMode:
+                    state.handoffMode === 'self_service' &&
+                    responsible?.can_self_service
+                        ? 'self_service'
+                        : 'manager',
+                vehicleId: vehicleOptions.value.some(
+                    (vehicle) => vehicle.id === vehicleId,
+                )
+                    ? vehicleId
+                    : '',
+                conflictOverrideReason: props.canManage
+                    ? text(state.conflictOverrideReason)
+                    : '',
+                equipment: selection<AvailabilityEquipment>(state.equipment),
+                kits: selection<AvailabilityKit>(state.kits).filter(
+                    (kit) => typeof kit.equipment_count === 'number',
+                ),
+            },
+        };
+    } catch {
+        return null;
+    }
+}
+
+function forgetSavedEntry(): void {
+    if (!savedEntryKey) {
+        return;
+    }
+
+    try {
+        localStorage.removeItem(savedEntryKey);
+    } catch {
+        // Storage is unavailable (private mode, blocked): there is nothing to forget.
+    }
+}
+
+async function restoreSavedEntry(): Promise<void> {
+    const saved = readSavedEntry();
+
+    if (!saved) {
+        forgetSavedEntry();
+
+        return;
+    }
+
+    // The saved selection already says whether the van asked for from its page is booked.
+    pendingVehicleBooking = null;
+    await applyFormState(saved.state);
+    restoredEntrySavedAt.value = hasUnsavedEntry.value ? saved.savedAt : null;
+}
+
+/** Puts the form back to what a fresh load shows and forgets the saved entry. */
+async function resetForm(clearErrors: () => void): Promise<void> {
+    resetDialogOpen.value = false;
+    forgetSavedEntry();
+    restoredEntrySavedAt.value = null;
+    selectionWasPruned.value = false;
+    search.value = '';
+    categoryId.value = '';
+    locationId.value = '';
+    pendingVehicleBooking = props.defaults?.vehicle_id ?? null;
+    clearErrors();
+    await applyFormState(JSON.parse(initialFormState) as FormState);
+    void loadAvailability();
+}
+
+function forgetSubmittedEntry(): void {
+    entryWasSubmitted = true;
+    forgetSavedEntry();
+}
+
+watch(
+    () => JSON.stringify(currentFormState()),
+    (serializedState) => {
+        if (!savedEntryKey || applyingFormState || entryWasSubmitted) {
+            return;
+        }
+
+        if (serializedState === initialFormState) {
+            forgetSavedEntry();
+
+            return;
+        }
+
+        try {
+            localStorage.setItem(
+                savedEntryKey,
+                JSON.stringify({
+                    savedAt: new Date().toISOString(),
+                    state: JSON.parse(serializedState),
+                }),
+            );
+        } catch {
+            // Storage is full or unavailable: the form keeps working without being saved.
+        }
+    },
+);
+
+onMounted(async () => {
+    await restoreSavedEntry();
+    void loadAvailability();
+});
 </script>
 
 <template>
@@ -558,9 +870,48 @@ onBeforeUnmount(() => availabilityHttp.cancel());
 
             <Form
                 v-bind="reservation ? update.form(reservation) : store.form()"
-                #default="{ errors, processing }"
+                #default="{ errors, processing, clearErrors }"
                 class="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-start"
+                @success="forgetSubmittedEntry"
             >
+                <div
+                    v-if="restoredEntryDate"
+                    role="status"
+                    class="border-primary/20 bg-primary/5 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 text-sm lg:col-span-2"
+                >
+                    <p>
+                        Votre saisie du {{ restoredEntryDate }} a été reprise
+                        depuis ce navigateur.
+                    </p>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        @click="resetDialogOpen = true"
+                    >
+                        <RotateCcw class="size-4" />Réinitialiser
+                    </Button>
+                </div>
+                <AlertDialog v-model:open="resetDialogOpen">
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle
+                                >Réinitialiser le formulaire ?</AlertDialogTitle
+                            >
+                            <AlertDialogDescription>
+                                Votre saisie et le matériel sélectionné seront
+                                effacés de ce navigateur. Cette action est
+                                irréversible.
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>Annuler</AlertDialogCancel>
+                            <AlertDialogAction @click="resetForm(clearErrors)"
+                                >Réinitialiser</AlertDialogAction
+                            >
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
                 <div class="grid gap-7">
                     <section
                         v-if="productions.length"
@@ -871,6 +1222,14 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                         >
                             {{ availabilityError }}
                         </p>
+                        <p
+                            v-if="selectionWasPruned"
+                            role="status"
+                            class="bg-muted text-muted-foreground rounded-lg p-4 text-sm"
+                        >
+                            Du matériel de votre sélection n’existe plus et a
+                            été retiré.
+                        </p>
 
                         <div
                             v-if="
@@ -1096,10 +1455,10 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                             <Label for="purpose">Objet</Label>
                             <Textarea
                                 id="purpose"
+                                v-model="purpose"
                                 name="purpose"
                                 required
                                 rows="3"
-                                :default-value="sourceReservation?.purpose"
                             />
                             <InputError :message="errors.purpose" />
                         </div>
@@ -1185,6 +1544,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                             >
                             <Input
                                 id="conflict_override_reason"
+                                v-model="conflictOverrideReason"
                                 name="conflict_override_reason"
                                 placeholder="Obligatoire pour valider un conflit"
                                 :aria-describedby="
@@ -1319,6 +1679,16 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                             :disabled="processing || !selectedCount"
                         >
                             Enregistrer le brouillon
+                        </Button>
+                        <Button
+                            v-if="savedEntryKey"
+                            type="button"
+                            variant="ghost"
+                            :disabled="processing || !hasUnsavedEntry"
+                            @click="resetDialogOpen = true"
+                        >
+                            <RotateCcw class="size-4" />Réinitialiser le
+                            formulaire
                         </Button>
                     </div>
                 </aside>
