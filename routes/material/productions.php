@@ -17,6 +17,10 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
             ->whereUlid('production')
             ->middleware('throttle:10,1')
             ->name('productions.manifest');
+        Route::get('productions/{production}/manifest/pdf', [ProductionManifestController::class, 'productionPdf'])
+            ->whereUlid('production')
+            ->middleware('throttle:10,1')
+            ->name('productions.manifest.pdf');
         Route::get('reservations/{reservation}/manifest', [ProductionManifestController::class, 'reservation'])
             ->whereUlid('reservation')
             ->middleware('throttle:10,1')

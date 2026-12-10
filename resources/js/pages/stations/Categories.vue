@@ -45,12 +45,10 @@ defineProps<{
 
             <StationSettingsNav :sections="sections" />
 
-            <div class="w-full max-w-3xl">
-                <StationCategoriesPanel
-                    :categories="categories"
-                    :can-view-equipment="canViewEquipment"
-                />
-            </div>
+            <StationCategoriesPanel
+                :categories="categories"
+                :can-view-equipment="canViewEquipment"
+            />
         </main>
     </div>
 </template>

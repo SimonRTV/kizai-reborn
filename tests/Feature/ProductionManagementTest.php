@@ -228,6 +228,7 @@ class ProductionManagementTest extends TestCase
         $this->delete(route('productions.destroy', $foreign))->assertNotFound();
         $this->post(route('productions.restore', $foreign))->assertNotFound();
         $this->get(route('productions.manifest', $foreign))->assertNotFound();
+        $this->get(route('productions.manifest.pdf', $foreign))->assertNotFound();
     }
 
     public function test_productions_need_their_permissions(): void
@@ -245,6 +246,7 @@ class ProductionManagementTest extends TestCase
         $this->actingAs($this->member)->get(route('productions.index'))->assertForbidden();
         $this->get(route('productions.show', $production))->assertForbidden();
         $this->get(route('productions.manifest', $production))->assertForbidden();
+        $this->get(route('productions.manifest.pdf', $production))->assertForbidden();
 
         auth()->logout();
         $this->get(route('productions.index'))->assertRedirect(route('login'));

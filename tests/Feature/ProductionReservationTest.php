@@ -4,7 +4,10 @@ namespace Tests\Feature;
 
 use App\Actions\Checkouts\CheckoutCart;
 use App\Actions\Productions\ExportProductionManifestCsv;
+use App\Actions\Productions\ExportProductionManifestPdf;
+use App\Actions\Productions\ProductionManifest;
 use App\Enums\LedgerEventType;
+use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Models\EquipmentCategory;
 use App\Models\EquipmentIssue;
@@ -526,6 +529,115 @@ class ProductionReservationTest extends TestCase
                 ->where('hiddenReservationsCount', 0));
     }
 
+    public function test_the_production_manifest_downloads_as_a_pdf(): void
+    {
+        $camera = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'CAM-01']);
+        $this->reservation($this->borrower, 'approved', ['production_id' => $this->production->id], [$camera]);
+
+        $response = $this->actingAs($this->manager)->get(route('productions.manifest.pdf', $this->production));
+
+        $response->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'attachment; filename="manifeste-match-12.pdf"')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringStartsWith('%PDF-', (string) $response->getContent());
+        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+    }
+
+    public function test_the_pdf_manifest_lists_submitted_equipment_without_any_value(): void
+    {
+        $category = EquipmentCategory::factory()->for($this->station)->create(['name' => 'Caméras']);
+        $camera = EquipmentItem::factory()->for($this->station)->create([
+            'asset_tag' => 'CAM-01', 'name' => 'Caméra d’épaule', 'manufacturer' => 'Sony', 'model' => 'FX9',
+            'serial_number' => 'SN-0001', 'equipment_category_id' => $category->id, 'replacement_value_cents' => 1_250_000,
+        ]);
+        $microphone = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'MIC-02', 'serial_number' => null, 'replacement_value_cents' => null]);
+        $leftBehind = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'TRI-03', 'replacement_value_cents' => 90_000]);
+        $drafted = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'ZZZ-99']);
+        $reservation = $this->reservation($this->borrower, 'approved', ['production_id' => $this->production->id], [$camera, $microphone, $leftBehind]);
+        $reservation->items()->where('equipment_item_id', $leftBehind->id)->update(['status' => ReservationItemStatus::NotIssued]);
+        $this->reservation($this->borrower, 'draft', ['production_id' => $this->production->id], [$drafted]);
+
+        $data = $this->pdfData($this->manager);
+
+        $this->assertSame('MATCH-12 · Match de samedi', $data['title']);
+        $this->assertSame('12.12.2026 – 13.12.2026', $data['days']);
+        $this->assertSame('Stade de Genève', $data['location']);
+        $this->assertSame('10.12.2026 à 11:00', $data['generated_at']);
+        $this->assertSame('Manon Responsable', $data['generated_by']);
+        $this->assertSame(['CAM-01', 'MIC-02', 'TRI-03'], array_column($data['rows'], 'asset_tag'));
+        $this->assertSame('Sony FX9', $data['rows'][0]['model']);
+        $this->assertSame('Caméras', $data['rows'][0]['category']);
+        $this->assertArrayNotHasKey('value', $data['rows'][0]);
+        $this->assertSame('—', $data['rows'][1]['serial_number']);
+        $this->assertTrue($data['rows'][2]['not_issued']);
+        $this->assertSame(1, $data['reservations_count']);
+        $this->assertSame(1, $data['not_issued_count']);
+        $this->assertArrayNotHasKey('total', $data);
+
+        $html = view(ExportProductionManifestPdf::VIEW, $data)->render();
+        $this->assertStringContainsString('Caméra d’épaule', $html);
+        $this->assertStringContainsString('Non remis</div>', $html);
+        $this->assertStringNotContainsString('Valeur', $html);
+        $this->assertStringNotContainsString('CHF', $html);
+        $this->assertStringNotContainsString('ZZZ-99', $html);
+    }
+
+    public function test_the_pdf_manifest_hides_other_people_s_reservations(): void
+    {
+        $mine = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'CAM-01', 'replacement_value_cents' => 1_250_000]);
+        $theirs = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'MIC-02']);
+        $this->reservation($this->outsider, 'approved', ['production_id' => $this->production->id], [$mine]);
+        $this->reservation($this->borrower, 'approved', ['production_id' => $this->production->id], [$theirs]);
+
+        $data = $this->pdfData($this->outsider);
+
+        $this->assertSame(['CAM-01'], array_column($data['rows'], 'asset_tag'));
+
+        $this->actingAs($this->outsider)->get(route('productions.manifest.pdf', $this->production))->assertOk();
+    }
+
+    public function test_the_pdf_manifest_of_a_production_without_equipment_says_so(): void
+    {
+        $data = $this->pdfData($this->manager);
+
+        $this->assertSame([], $data['rows']);
+        $this->assertStringContainsString('Aucun matériel réservé pour cette production.', view(ExportProductionManifestPdf::VIEW, $data)->render());
+        $this->actingAs($this->manager)->get(route('productions.manifest.pdf', $this->production))->assertOk();
+    }
+
+    public function test_the_pdf_manifest_route_only_exports_what_the_user_may_see(): void
+    {
+        $mine = EquipmentItem::factory()->for($this->station)->create(['replacement_value_cents' => 1_250_000]);
+        $theirs = EquipmentItem::factory()->for($this->station)->create();
+        $own = $this->reservation($this->outsider, 'approved', ['production_id' => $this->production->id], [$mine]);
+        $other = $this->reservation($this->borrower, 'approved', ['production_id' => $this->production->id], [$theirs]);
+        $this->reservation($this->outsider, 'draft', ['production_id' => $this->production->id], [$theirs]);
+
+        /** @var list<array{keys: list<string>, user_id: int}> $calls */
+        $calls = [];
+        $this->mock(ExportProductionManifestPdf::class)
+            ->shouldReceive('handle')
+            ->twice()
+            ->andReturnUsing(function (Production $production, $reservations, string $filename, User $user) use (&$calls) {
+                $keys = $reservations->modelKeys();
+                sort($keys);
+                $calls[] = ['keys' => $keys, 'user_id' => $user->id];
+
+                return response('pdf');
+            });
+
+        $this->actingAs($this->outsider)->get(route('productions.manifest.pdf', $this->production))->assertOk();
+        $this->actingAs($this->manager)->get(route('productions.manifest.pdf', $this->production))->assertOk();
+
+        $both = [$own->id, $other->id];
+        sort($both);
+        $this->assertSame([
+            ['keys' => [$own->id], 'user_id' => $this->outsider->id],
+            ['keys' => $both, 'user_id' => $this->manager->id],
+        ], $calls);
+    }
+
     public function test_the_production_page_does_not_query_once_per_reservation(): void
     {
         $queries = function (): int {
@@ -824,6 +936,22 @@ class ProductionReservationTest extends TestCase
             'submit' => false,
             ...$overrides,
         ];
+    }
+
+    /**
+     * What the PDF manifest shows to the given user, built from the reservations they may see.
+     *
+     * @return array<string, mixed>
+     */
+    private function pdfData(User $user): array
+    {
+        $manifest = app(ProductionManifest::class);
+        $production = $this->production->fresh();
+        $reservations = $manifest->submitted($manifest->visibleReservations($production, $user)
+            ->with('items.equipmentItem.category:id,name')
+            ->get());
+
+        return app(ExportProductionManifestPdf::class)->data($production, $reservations, $user);
     }
 
     /**

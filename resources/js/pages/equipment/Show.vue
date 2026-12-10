@@ -561,7 +561,7 @@ onBeforeUnmount(() => {
                 <CatalogImage
                     :src="equipmentItem.image_url"
                     :alt="equipmentItem.name"
-                    class="w-full max-w-72 place-self-center rounded-xl border shadow-sm lg:row-span-2"
+                    class="w-full max-w-72 self-start justify-self-center rounded-xl border shadow-sm lg:row-span-2"
                 />
                 <div
                     class="admin-panel bg-card rounded-xl border p-5 shadow-sm lg:col-span-2"

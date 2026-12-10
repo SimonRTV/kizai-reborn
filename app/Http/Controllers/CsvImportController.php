@@ -114,6 +114,7 @@ class CsvImportController extends Controller
         return Inertia::render('imports/Import', [
             'resource' => $resource, 'label' => $definition['label'], 'columns' => $definition['columns'],
             'mappingHelp' => $definition['help'], 'returnUrl' => route($definition['indexRoute']),
+            'templateUrl' => isset($definition['templateRoute']) ? route($definition['templateRoute']) : null,
             'fields' => collect($fields)->map(fn (string $label, string $key): array => ['key' => $key, 'label' => $label, 'required' => in_array($key, $definition['required'], true)])->values()->all(),
             'canUpdate' => auth()->user()?->can($definition['updatePermission']) ?? false,
             'batch' => $import === null ? null : [

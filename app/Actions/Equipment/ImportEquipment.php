@@ -74,6 +74,7 @@ class ImportEquipment extends ImportResource
             'updatePermission' => EquipmentItemPolicy::MANAGE,
             'feature' => null,
             'indexRoute' => 'equipment.index',
+            'templateRoute' => 'equipment.import-template',
             'help' => 'Identifiant et nom sont obligatoires. L’identifiant d’actif repère les doublons dans la station active. '
                 .'Catégories et emplacements sont reconnus par leur nom et créés s’ils n’existent pas. '
                 .'États : Bon, Usé mais utilisable, Endommagé mais utilisable (Bon par défaut). '

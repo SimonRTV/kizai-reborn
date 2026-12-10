@@ -15,14 +15,19 @@ class InstantItemSearchTest extends TestCase
         $this->assertStringContainsString('const itemSearchDebounceMilliseconds = 250;', $source);
     }
 
-    public function test_equipment_inventory_searches_while_typing_and_keeps_its_filter_button(): void
+    public function test_equipment_inventory_applies_its_filters_without_a_filter_button(): void
     {
         $source = $this->frontendSource('pages/equipment/Index.vue');
 
         $this->assertStringContainsString('useInstantItemSearch(', $source);
         $this->assertStringContainsString('() => filters.search', $source);
         $this->assertStringContainsString('@submit.prevent="applyFilters"', $source);
-        $this->assertStringContainsString('Filtrer', $source);
+        $this->assertStringNotContainsString('Filtrer', $source);
+
+        $this->assertMatchesRegularExpression(
+            '/watch\(\s*\(\) => \[\s*filters\.category,\s*filters\.location,\s*filters\.lifecycle,\s*filters\.custody,\s*\],\s*applyFilters,\s*\);/',
+            $source,
+        );
     }
 
     public function test_equipment_inventory_supports_cart_selection_before_continuing_to_checkout(): void

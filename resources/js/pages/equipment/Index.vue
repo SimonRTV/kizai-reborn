@@ -11,7 +11,7 @@ import {
     ShoppingCart,
     Upload,
 } from '@lucide/vue';
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { create as checkoutCreate } from '@/actions/App/Http/Controllers/CheckoutController';
 import { create as importCreate } from '@/actions/App/Http/Controllers/CsvImportController';
 import EquipmentItemController from '@/actions/App/Http/Controllers/EquipmentItemController';
@@ -138,6 +138,7 @@ function applyFilters(): void {
     lastAppliedSearch = filters.search;
     router.get(EquipmentItemController.index().url, filterQuery(), {
         preserveState: true,
+        preserveScroll: true,
         replace: true,
     });
 }
@@ -162,6 +163,17 @@ useInstantItemSearch(
             applyFilters();
         }
     },
+);
+
+/** A choice in a list is final as soon as it is made, so it is applied without waiting. */
+watch(
+    () => [
+        filters.category,
+        filters.location,
+        filters.lifecycle,
+        filters.custody,
+    ],
+    applyFilters,
 );
 
 function isSelected(item: EquipmentItem): boolean {
@@ -231,7 +243,7 @@ function optionLabel(option: FilterOption): string {
             </PageHeader>
 
             <form
-                class="admin-panel bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-sm md:grid-cols-[minmax(14rem,1fr)_repeat(4,minmax(0,0.55fr))_auto]"
+                class="admin-panel bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-sm md:grid-cols-[minmax(14rem,1fr)_repeat(4,minmax(0,0.55fr))]"
                 @submit.prevent="applyFilters"
             >
                 <label class="relative">
@@ -297,21 +309,9 @@ function optionLabel(option: FilterOption): string {
                         </option>
                     </NativeSelect>
                 </label>
-                <Button type="submit" variant="outline">Filtrer</Button>
             </form>
 
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <p v-if="canManage" class="text-muted-foreground text-sm">
-                    Import CSV :
-                    <a
-                        :href="EquipmentItemController.importTemplate().url"
-                        class="text-primary font-medium underline-offset-4 hover:underline"
-                        download
-                    >
-                        télécharger le modèle de fichier
-                    </a>
-                </p>
-                <span v-else />
+            <div class="flex flex-wrap items-center justify-end gap-3">
                 <div
                     class="bg-muted grid grid-cols-2 rounded-lg p-1"
                     role="group"

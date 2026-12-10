@@ -19,6 +19,7 @@ const props = defineProps<{
     columns: string[];
     mappingHelp: string;
     returnUrl: string;
+    templateUrl: string | null;
     fields: ImportField[];
     batch: ImportBatch | null;
     canUpdate: boolean;
@@ -42,6 +43,16 @@ watchEffect(() =>
                 :title="`Importer — ${label}`"
                 description="Chargez un CSV, associez ses colonnes et vérifiez les modifications avant de les appliquer."
             />
+            <p v-if="templateUrl" class="text-muted-foreground text-sm">
+                Besoin d’un point de départ ?
+                <a
+                    :href="templateUrl"
+                    class="text-primary font-medium underline-offset-4 hover:underline"
+                    download
+                >
+                    Télécharger le modèle de fichier
+                </a>
+            </p>
             <CsvImportWizard
                 :key="batch?.id ?? resource"
                 :batch="batch"

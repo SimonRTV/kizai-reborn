@@ -33,7 +33,7 @@ class UserImportTest extends TestCase
     public function test_users_share_the_import_pipeline_and_create_invited_accounts_once(): void
     {
         $this->operator();
-        $this->get($this->url('create'))->assertInertia(fn (Assert $page) => $page->component('imports/Import')->where('resource', 'users')->where('label', 'Utilisateurs'));
+        $this->get($this->url('create'))->assertInertia(fn (Assert $page) => $page->component('imports/Import')->where('resource', 'users')->where('label', 'Utilisateurs')->where('templateUrl', null));
         $batch = $this->upload("Nom;E-mail\nAlice;  ALICE@example.com  \nBob;bob@example.com\n");
         $this->assertSame(['name' => 0, 'email' => 1, 'active' => null, 'email_verified' => null, 'roles' => null], $batch->mapping);
         $this->preview($batch);

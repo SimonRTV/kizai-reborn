@@ -47,13 +47,11 @@ defineProps<{
 
             <StationSettingsNav :sections="sections" />
 
-            <div class="w-full max-w-3xl">
-                <StationLocationsPanel
-                    :locations="locations"
-                    :location-types="locationTypes"
-                    :can-view-equipment="canViewEquipment"
-                />
-            </div>
+            <StationLocationsPanel
+                :locations="locations"
+                :location-types="locationTypes"
+                :can-view-equipment="canViewEquipment"
+            />
         </main>
     </div>
 </template>

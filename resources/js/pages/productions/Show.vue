@@ -6,6 +6,7 @@ import {
     ArchiveRestore,
     CalendarPlus,
     Download,
+    FileText,
     Pencil,
     Printer,
     Truck,
@@ -21,7 +22,10 @@ import {
     restore,
     show,
 } from '@/actions/App/Http/Controllers/ProductionController';
-import { production as manifestExport } from '@/actions/App/Http/Controllers/ProductionManifestController';
+import {
+    production as manifestExport,
+    productionPdf as manifestPdfExport,
+} from '@/actions/App/Http/Controllers/ProductionManifestController';
 import { show as vehicleShow } from '@/actions/App/Http/Controllers/VehicleController';
 import {
     create as reservationCreate,
@@ -566,6 +570,12 @@ function printManifest(): void {
                         v-if="manifest.length"
                         class="production-print-hidden flex flex-wrap gap-2"
                     >
+                        <Button as-child variant="outline" class="min-h-11">
+                            <a :href="manifestPdfExport.url(production.id)">
+                                <FileText data-icon="inline-start" />Exporter le
+                                manifeste (PDF)
+                            </a>
+                        </Button>
                         <Button as-child variant="outline" class="min-h-11">
                             <a :href="manifestExport.url(production.id)">
                                 <Download data-icon="inline-start" />Exporter le

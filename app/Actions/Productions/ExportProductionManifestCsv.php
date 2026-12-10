@@ -4,8 +4,6 @@ namespace App\Actions\Productions;
 
 use App\Actions\Exports\ExportCsv;
 use App\Enums\EquipmentCondition;
-use App\Enums\EquipmentCustodyStatus;
-use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
 use App\Models\Reservation;
 use Illuminate\Database\Eloquent\Collection;
@@ -49,7 +47,7 @@ class ExportProductionManifestCsv
                 $row['category'],
                 implode(', ', $row['kits']),
                 EquipmentCondition::from($row['condition'])->label(),
-                $this->currentStatus($row['lifecycle_status'], $row['custody_status']),
+                $this->manifest->currentStatusLabel($row['lifecycle_status'], $row['custody_status']),
                 ReservationItemStatus::from($row['line_status'])->label(),
                 implode(' | ', array_map(fn (string $id): string => (string) $titles->get($id), array_values(array_unique($row['reservation_ids'])))),
                 ...($withValues ? [
@@ -60,17 +58,5 @@ class ExportProductionManifestCsv
         }
 
         return $this->csv->download($rows, $filename, [...self::HEADERS, ...($withValues ? self::VALUE_HEADERS : [])]);
-    }
-
-    /**
-     * Where the item is right now: out of service states win over custody.
-     */
-    private function currentStatus(string $lifecycle, string $custody): string
-    {
-        $lifecycleStatus = EquipmentLifecycleStatus::from($lifecycle);
-
-        return $lifecycleStatus === EquipmentLifecycleStatus::Active
-            ? EquipmentCustodyStatus::from($custody)->label()
-            : $lifecycleStatus->label();
     }
 }

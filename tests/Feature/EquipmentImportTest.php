@@ -50,6 +50,7 @@ class EquipmentImportTest extends TestCase
                 ->where('resource', 'equipment')
                 ->where('label', 'Matériel')
                 ->where('returnUrl', route('equipment.index'))
+                ->where('templateUrl', route('equipment.import-template'))
                 ->where('canUpdate', true)
                 ->where('fields.0', ['key' => 'asset_tag', 'label' => 'Identifiant', 'required' => true])
                 ->where('fields.1', ['key' => 'name', 'label' => 'Nom', 'required' => true])
@@ -284,8 +285,9 @@ class EquipmentImportTest extends TestCase
 
         $this->assertStringContainsString("importCreate('equipment')", $page);
         $this->assertStringContainsString('Importer (CSV)', $page);
-        $this->assertStringContainsString('EquipmentItemController.importTemplate()', $page);
+        $this->assertStringNotContainsString('importTemplate', $page);
         $this->assertStringContainsString('Exporter (CSV)', $page);
+        $this->assertStringContainsString('Télécharger le modèle de fichier', (string) file_get_contents(resource_path('js/pages/imports/Import.vue')));
     }
 
     private function url(string $action, ?CsvImport $batch = null): string

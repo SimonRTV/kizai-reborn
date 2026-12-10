@@ -134,6 +134,19 @@
     }
 }
 
+/*
+ * Native controls (checkboxes, scrollbars, date pickers) follow the appearance
+ * chosen in Kizai rather than the operating system preference announced by the
+ * `color-scheme` meta tag.
+ */
+html {
+    color-scheme: light;
+}
+
+html.dark {
+    color-scheme: dark;
+}
+
 :root {
     --background: hsl(0 0% 100%);
     --foreground: hsl(0 0% 3.9%);

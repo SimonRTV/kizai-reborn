@@ -2,6 +2,8 @@
 
 namespace App\Actions\Productions;
 
+use App\Enums\EquipmentCustodyStatus;
+use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Models\EquipmentItem;
@@ -129,6 +131,18 @@ class ProductionManifest
             'replacement_value_cents' => (int) array_sum(array_filter($values, is_int(...))),
             'without_value' => count($issuedRows) - count(array_filter($values, is_int(...))),
         ];
+    }
+
+    /**
+     * Where the item is right now, as shown in exports: out of service states win over custody.
+     */
+    public function currentStatusLabel(string $lifecycle, string $custody): string
+    {
+        $lifecycleStatus = EquipmentLifecycleStatus::from($lifecycle);
+
+        return $lifecycleStatus === EquipmentLifecycleStatus::Active
+            ? EquipmentCustodyStatus::from($custody)->label()
+            : $lifecycleStatus->label();
     }
 
     /**
