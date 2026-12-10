@@ -421,6 +421,97 @@ class ReservationAvailabilityTest extends TestCase
         $this->assertSame([$onlyUnit->id => $reason], array_column($gimbal['unavailable_items'], 'reason', 'id'));
     }
 
+    public function test_a_booked_unit_tells_which_reservations_hold_it_to_those_who_may_open_them(): void
+    {
+        $startsAt = now()->addDay()->startOfHour();
+        $endsAt = $startsAt->addHours(8);
+        $booked = EquipmentItem::factory()->for($this->station)->create(['equipment_category_id' => $this->category->id, 'asset_tag' => 'CAM-001']);
+        $colleague = $this->createStationMember($this->station, userAttributes: ['name' => 'Camille Colleague', 'email' => 'camille@example.test']);
+        $morning = Reservation::factory()->for($this->station)->create([
+            'title' => 'Tournage du matin',
+            'requested_by_id' => $this->user->id,
+            'responsible_user_id' => $this->user->id,
+            'status' => 'approved',
+            'starts_at' => $startsAt,
+            'ends_at' => $startsAt->addHours(2),
+        ]);
+        $afternoon = Reservation::factory()->for($this->station)->create([
+            'title' => 'Tournage confidentiel',
+            'requested_by_id' => $colleague->id,
+            'responsible_user_id' => $colleague->id,
+            'status' => 'requested',
+            'starts_at' => $startsAt->addHours(4),
+            'ends_at' => $startsAt->addHours(6),
+        ]);
+        $morning->items()->create(['equipment_item_id' => $booked->id]);
+        $afternoon->items()->create(['equipment_item_id' => $booked->id]);
+        $query = [
+            'starts_at' => $this->stationLocal($startsAt),
+            'ends_at' => $this->stationLocal($endsAt),
+            'equipment_item_ids' => [$booked->id],
+        ];
+
+        $response = $this->actingAs($this->user)->getJson(route('reservations.availability', $query))->assertOk();
+
+        // The member's own reservation is detailed; the colleague's one is told like in the read-only calendar.
+        $reservations = $response->json('equipment_groups.0.unavailable_items.0.reservations');
+        $this->assertSame($reservations, $response->json('unavailable_equipment.0.reservations'));
+        $this->assertSame([$morning->id, $afternoon->id], array_column($reservations, 'id'));
+        $this->assertSame([
+            'id' => $morning->id,
+            'title' => 'Tournage du matin',
+            'status' => 'approved',
+            'starts_at' => $morning->starts_at->toJSON(),
+            'ends_at' => $morning->ends_at->toJSON(),
+            'responsible_user' => ['id' => $this->user->id, 'name' => $this->user->name, 'email' => $this->user->email],
+            'can_view_details' => true,
+        ], $reservations[0]);
+        $this->assertSame([
+            'id' => $afternoon->id,
+            'title' => 'Réservé',
+            'status' => 'requested',
+            'starts_at' => $afternoon->starts_at->toJSON(),
+            'ends_at' => $afternoon->ends_at->toJSON(),
+            'responsible_user' => ['id' => $colleague->id, 'name' => 'Camille Colleague', 'email' => null],
+            'can_view_details' => false,
+        ], $reservations[1]);
+
+        // A manager may open every reservation of the station.
+        $managed = $this->actingAs($this->createStationMember($this->station, 'manager'))
+            ->getJson(route('reservations.availability', $query))
+            ->assertOk()
+            ->json('unavailable_equipment.0.reservations');
+
+        $this->assertSame(['Tournage du matin', 'Tournage confidentiel'], array_column($managed, 'title'));
+        $this->assertSame([true, true], array_column($managed, 'can_view_details'));
+        $this->assertSame('camille@example.test', $managed[1]['responsible_user']['email']);
+    }
+
+    public function test_a_unit_unavailable_for_another_reason_than_a_booking_lists_no_reservation(): void
+    {
+        $startsAt = now()->addDay()->startOfHour();
+        $inMaintenance = EquipmentItem::factory()->for($this->station)->inMaintenance()->create(['asset_tag' => 'A-BENCH']);
+        $reservation = Reservation::factory()->for($this->station)->create([
+            'requested_by_id' => $this->user->id,
+            'responsible_user_id' => $this->user->id,
+            'status' => 'approved',
+            'starts_at' => $startsAt,
+            'ends_at' => $startsAt->addHours(2),
+        ]);
+        $reservation->items()->create(['equipment_item_id' => $inMaintenance->id]);
+
+        $this->actingAs($this->user)
+            ->getJson(route('reservations.availability', [
+                'starts_at' => $this->stationLocal($startsAt),
+                'ends_at' => $this->stationLocal($startsAt->addHours(2)),
+                'equipment_item_ids' => [$inMaintenance->id],
+            ]))
+            ->assertOk()
+            ->assertJsonPath('equipment_groups.0.unavailable_items.0.reason', 'En maintenance.')
+            ->assertJsonPath('equipment_groups.0.unavailable_items.0.reservations', [])
+            ->assertJsonPath('unavailable_equipment.0.reservations', []);
+    }
+
     public function test_units_in_maintenance_stay_listed_with_the_reason_until_their_expected_return(): void
     {
         $manager = $this->createStationMember($this->station, 'manager');

@@ -3,9 +3,11 @@ import { Ban, Check, ChevronDown, Minus, Plus } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import CatalogImage from '@/components/material/CatalogImage.vue';
 import { Button } from '@/components/ui/button';
+import BlockingReservationsPopover from './BlockingReservationsPopover.vue';
 import type {
     AvailabilityEquipment,
     AvailabilityEquipmentGroup,
+    BlockingReservation,
     UnavailableAvailabilityEquipment,
 } from './types';
 
@@ -14,11 +16,13 @@ import type {
  * the asset tags. The quantity is read from the selection itself, and the units stay reachable
  * ("Choisir les unités") for whoever wants a precise one. Units that are booked, out or in maintenance
  * for the period stay listed with the reason, but cannot be picked; a type without any free unit shows
- * its reasons right away.
+ * its reasons right away. A unit held by a reservation opens that reservation in a popover.
  */
 const props = defineProps<{
     groups: AvailabilityEquipmentGroup[];
     selectedIds: ReadonlySet<string>;
+    /** Station timezone the periods of the blocking reservations are shown in. */
+    timezone: string;
 }>();
 
 const emit = defineEmits<{
@@ -65,10 +69,12 @@ function unitCount(count: number, label: string): string {
     return `${count} ${label}${count > 1 ? 's' : ''}`;
 }
 
-/** The reasons of a type, each with the asset tags it applies to. */
-function unavailableReasons(
-    group: AvailabilityEquipmentGroup,
-): Array<{ reason: string; assetTags: string }> {
+/** The reasons of a type, each with the asset tags it applies to and the reservations behind it. */
+function unavailableReasons(group: AvailabilityEquipmentGroup): Array<{
+    reason: string;
+    assetTags: string;
+    reservations: Array<BlockingReservation & { asset_tags?: string[] }>;
+}> {
     const byReason = new Map<string, UnavailableAvailabilityEquipment[]>();
 
     for (const item of group.unavailable_items) {
@@ -78,6 +84,26 @@ function unavailableReasons(
     return [...byReason.entries()].map(([reason, items]) => ({
         reason,
         assetTags: items.map((item) => item.asset_tag).join(', '),
+        reservations: [
+            ...new Map(
+                items
+                    .flatMap((item) => item.reservations)
+                    .map((reservation) => [reservation.id, reservation]),
+            ).values(),
+        ].map((reservation) => ({
+            ...reservation,
+            // Several units share the line: tell which ones each reservation holds.
+            asset_tags:
+                items.length > 1
+                    ? items
+                          .filter((item) =>
+                              item.reservations.some(
+                                  (held) => held.id === reservation.id,
+                              ),
+                          )
+                          .map((item) => item.asset_tag)
+                    : undefined,
+        })),
     }));
 }
 
@@ -197,16 +223,23 @@ function toggleGroup(key: string): void {
                                     />
                                     Indisponible sur cette période
                                 </p>
-                                <p
+                                <div
                                     v-for="entry in unavailableReasons(group)"
                                     :key="entry.reason"
-                                    class="text-muted-foreground"
+                                    class="flex flex-wrap items-center gap-x-2"
                                 >
-                                    <span class="font-mono">{{
-                                        entry.assetTags
-                                    }}</span>
-                                    · {{ entry.reason }}
-                                </p>
+                                    <p class="text-muted-foreground">
+                                        <span class="font-mono">{{
+                                            entry.assetTags
+                                        }}</span>
+                                        · {{ entry.reason }}
+                                    </p>
+                                    <BlockingReservationsPopover
+                                        :reservations="entry.reservations"
+                                        :subject="entry.assetTags"
+                                        :timezone="timezone"
+                                    />
+                                </div>
                             </div>
                             <button
                                 v-if="group.available_count"
@@ -316,6 +349,11 @@ function toggleGroup(key: string): void {
                                     class="text-kizai-terracotta block font-medium"
                                     >Indisponible · {{ item.reason }}</span
                                 >
+                                <BlockingReservationsPopover
+                                    :reservations="item.reservations"
+                                    :subject="item.asset_tag"
+                                    :timezone="timezone"
+                                />
                             </span>
                             <Ban
                                 class="text-kizai-terracotta size-4 shrink-0"

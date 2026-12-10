@@ -13,6 +13,6 @@ class ReservationAvailabilityController extends Controller
      */
     public function __invoke(ReservationAvailabilityRequest $request, ReservationAvailabilityService $availability): JsonResponse
     {
-        return response()->json($availability->search($this->currentStation($request), $request->payload()));
+        return response()->json($availability->search($this->currentStation($request), $request->payload(), $request->user()));
     }
 }

@@ -10,6 +10,7 @@ use App\Models\Kit;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
 use App\Models\Station;
+use App\Models\User;
 use App\Models\Vehicle;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -35,6 +36,9 @@ use Illuminate\Support\Str;
  * a type that are booked, out or in maintenance for the period stay listed apart (`unavailable_items`), each
  * with the reason, so the form shows why they cannot be picked; a type without any free unit is still listed.
  *
+ * A unit that is unavailable because it is booked or out also carries the reservations that block it
+ * (`reservations`, see ReservationConflictService::blockingSummary), detailed according to what the viewer may see.
+ *
  * @phpstan-import-type LeftOutFittedItem from VehicleLoadoutAvailability
  */
 class ReservationAvailabilityService
@@ -53,9 +57,10 @@ class ReservationAvailabilityService
      * Search wildcards are escaped with "!" so the LIKE filter behaves the same on SQLite and MySQL.
      *
      * @param  array{starts_at: string, ends_at: string, search: string|null, equipment_category_id: int|null, location_id: int|null, reservation_id: string|null, equipment_item_ids: array<int, string>, kit_ids: array<int, string>, production_id?: string|null, include_vehicles?: bool}  $data
+     * @param  User|null  $viewer  Who searches: decides how much of the blocking reservations is told.
      * @return array{equipment: list<array<string, mixed>>, equipment_groups: list<array<string, mixed>>, kits: list<array<string, mixed>>, unavailable_equipment: list<array<string, mixed>>, unavailable_kits: list<array<string, mixed>>, unavailable_equipment_item_ids: list<string>, unavailable_kit_ids: list<string>, vehicles: list<array<string, mixed>>}
      */
-    public function search(Station $station, array $data): array
+    public function search(Station $station, array $data, ?User $viewer = null): array
     {
         $startsAt = Carbon::parse($data['starts_at'], $station->timezone)->utc();
         $endsAt = Carbon::parse($data['ends_at'], $station->timezone)->utc();
@@ -100,11 +105,21 @@ class ReservationAvailabilityService
             ->filter(fn (EquipmentItem $equipment): bool => $availableIds->has($equipment->id))
             ->values();
         $reasonFor = fn (EquipmentItem $equipment): string => $this->unavailabilityReason($station, $equipment, $indivisible, $operationalBlockers, $conflicts, $startsAt, $endsAt);
+        $viewerCanManage = $viewer !== null && $viewer->managesStation($station);
+        $blockingSummaries = $conflicts
+            ->mapWithKeys(fn (Reservation $conflict): array => [$conflict->id => $this->conflicts->blockingSummary($conflict, $viewer, $viewerCanManage)])
+            ->all();
+        $reservationsFor = fn (EquipmentItem $equipment): array => isset($indivisible[$equipment->id]) || isset($operationalBlockers[$equipment->id])
+            ? []
+            : array_values(array_intersect_key($blockingSummaries, $conflicts
+                ->filter(fn (Reservation $conflict): bool => $conflict->items->contains('equipment_item_id', $equipment->id))
+                ->keyBy('id')
+                ->all()));
         $unavailableReasons = $matchingEquipment
             ->reject(fn (EquipmentItem $equipment): bool => $availableIds->has($equipment->id)
                 || isset($indivisible[$equipment->id])
                 || ($blockerDetails[$equipment->id]['reason'] ?? 'maintenance') !== 'maintenance')
-            ->mapWithKeys(fn (EquipmentItem $equipment): array => [$equipment->id => $reasonFor($equipment)])
+            ->mapWithKeys(fn (EquipmentItem $equipment): array => [$equipment->id => ['reason' => $reasonFor($equipment), 'reservations' => $reservationsFor($equipment)]])
             ->all();
         $resultEquipment = $freeMatchingEquipment
             ->take(self::EQUIPMENT_LIST_LIMIT)
@@ -148,7 +163,7 @@ class ReservationAvailabilityService
         $selectedIds = $selectedEquipment->pluck('id')->flip();
         $unavailableEquipment = $selectedEquipment
             ->reject(fn (EquipmentItem $equipment): bool => $availableEquipment->contains('id', $equipment->id))
-            ->map(function (EquipmentItem $equipment) use ($selectedIds, $availableEquipment, $reasonFor): array {
+            ->map(function (EquipmentItem $equipment) use ($selectedIds, $availableEquipment, $reasonFor, $reservationsFor): array {
                 $alternatives = $availableEquipment
                     ->where('equipment_category_id', $equipment->equipment_category_id)
                     ->reject(fn (EquipmentItem $alternative): bool => $selectedIds->has($alternative->id))
@@ -158,7 +173,7 @@ class ReservationAvailabilityService
                     ->values()
                     ->all();
 
-                return [...$this->equipmentPayload($equipment), 'reason' => $reasonFor($equipment), 'alternatives' => $alternatives];
+                return [...$this->equipmentPayload($equipment), 'reason' => $reasonFor($equipment), 'reservations' => $reservationsFor($equipment), 'alternatives' => $alternatives];
             })
             ->values();
         $unavailableKits = $selectedKits->reject($kitIsAvailable)->map(fn (Kit $kit): array => [
@@ -264,8 +279,8 @@ class ReservationAvailabilityService
 
     /**
      * Why a unit cannot be booked for the period (French, with a final period): its indivisible kit, its
-     * operational state, a loan that is still out, or the booked period it overlaps (period only, as in the
-     * read-only station calendar).
+     * operational state, a loan that is still out, or the booked period it overlaps (period only: the
+     * reservations themselves are told apart, see `search`).
      *
      * @param  array<string, array{kit_id: string, kit_asset_tag: string, kit_name: string, vehicle_id: string|null, vehicle_plate: string|null}>  $indivisible
      * @param  array<string, string>  $operationalBlockers
@@ -305,11 +320,12 @@ class ReservationAvailabilityService
      * The equipment gathered by type, each with its free units in asset tag order: the booking form turns
      * a quantity into the first units of the list. `name` is what the unit names have in common
      * ("Caméra cinéma" for "Caméra cinéma 01" and "Caméra cinéma 05"), when they share a prefix.
-     * `unavailable_items` holds the units of the type that cannot be booked for the period, with the reason.
+     * `unavailable_items` holds the units of the type that cannot be booked for the period, with the reason and
+     * the reservations that block them.
      *
      * @param  Collection<int, EquipmentItem>  $equipment  Free and unavailable units alike.
-     * @param  array<string, string>  $unavailableReasons  Reason keyed by the id of each unavailable unit.
-     * @return list<array{key: string, category: string|null, name: string|null, manufacturer: string|null, model: string|null, image_url: string|null, available_count: int, items: list<array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null}>, unavailable_items: list<array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null, reason: string}>}>
+     * @param  array<string, array{reason: string, reservations: list<array<string, mixed>>}>  $unavailableReasons  Reason and blocking reservations keyed by the id of each unavailable unit.
+     * @return list<array{key: string, category: string|null, name: string|null, manufacturer: string|null, model: string|null, image_url: string|null, available_count: int, items: list<array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null}>, unavailable_items: list<array{id: string, asset_tag: string, name: string, image_url: string|null, category: string|null, location: string|null, reason: string, reservations: list<array<string, mixed>>}>}>
      */
     private function equipmentGroups(Collection $equipment, array $unavailableReasons): array
     {
@@ -325,7 +341,7 @@ class ReservationAvailabilityService
                 $items = $payloads->reject(fn (array $item): bool => isset($unavailableReasons[$item['id']]))->values()->all();
                 $unavailableItems = $payloads
                     ->filter(fn (array $item): bool => isset($unavailableReasons[$item['id']]))
-                    ->map(fn (array $item): array => [...$item, 'reason' => $unavailableReasons[$item['id']]])
+                    ->map(fn (array $item): array => [...$item, ...$unavailableReasons[$item['id']]])
                     ->values()
                     ->all();
 

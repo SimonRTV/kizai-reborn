@@ -26,10 +26,12 @@ import { PageHeader } from '@/components/application';
 import InputError from '@/components/InputError.vue';
 import CatalogImage from '@/components/material/CatalogImage.vue';
 import ProductionSelect from '@/components/productions/ProductionSelect.vue';
+import BlockingReservationsPopover from '@/components/reservations/BlockingReservationsPopover.vue';
 import EquipmentTypePicker from '@/components/reservations/EquipmentTypePicker.vue';
 import type {
     AvailabilityEquipment,
     AvailabilityEquipmentGroup,
+    BlockingReservation,
 } from '@/components/reservations/types';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -59,6 +61,8 @@ type AvailabilityKit = {
 
 type UnavailableEquipment = AvailabilityEquipment & {
     reason: string;
+    /** The reservations that hold the unit for the period. */
+    reservations: BlockingReservation[];
     alternatives: AvailabilityEquipment[];
 };
 
@@ -906,6 +910,11 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                             class="text-muted-foreground block text-xs"
                                             >{{ item.reason }}</span
                                         >
+                                        <BlockingReservationsPopover
+                                            :reservations="item.reservations"
+                                            :subject="item.asset_tag"
+                                            :timezone="timezone"
+                                        />
                                     </span>
                                     <Button
                                         type="button"
@@ -1036,6 +1045,7 @@ onBeforeUnmount(() => availabilityHttp.cancel());
                                 v-if="equipmentGroups.length"
                                 :groups="equipmentGroups"
                                 :selected-ids="selectedEquipmentIds"
+                                :timezone="timezone"
                                 aria-labelledby="available-equipment-title"
                                 @toggle="toggleEquipment"
                             />

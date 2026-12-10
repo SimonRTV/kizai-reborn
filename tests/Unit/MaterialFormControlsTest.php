@@ -115,6 +115,16 @@ class MaterialFormControlsTest extends TestCase
         $this->assertStringContainsString('v-for="item in group.unavailable_items"', $picker);
         $this->assertStringContainsString('v-for="entry in unavailableReasons(group)"', $picker);
         $this->assertStringContainsString('Indisponible · {{ item.reason }}', $picker);
+        $this->assertSame(2, substr_count($picker, '<BlockingReservationsPopover'));
+        $this->assertStringContainsString('<BlockingReservationsPopover', $form);
+        $this->assertStringContainsString(':timezone="timezone"', $form);
+
+        // The popover sits in the booking form: its trigger must not submit it, and its link must not leave it.
+        $popover = $this->source('components/reservations/BlockingReservationsPopover.vue');
+
+        $this->assertMatchesRegularExpression('/<PopoverTrigger as-child>\s*<button\s+type="button"/', $popover);
+        $this->assertMatchesRegularExpression('/v-if="reservation\.can_view_details"\s+:href="show\(reservation\.id\)\.url"\s+target="_blank"/', $popover);
+        $this->assertStringContainsString('v-if="reservation.responsible_user.email"', $popover);
         $this->assertMatchesRegularExpression('/<div\s+v-if="group\.available_count"\s+class="[^"]*"\s+role="group"\s+:aria-label="`Quantité/', $picker);
     }
 

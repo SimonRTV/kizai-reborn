@@ -338,6 +338,30 @@ class ReservationConflictService
         return $pairs;
     }
 
+    /**
+     * What the booking form shows about a reservation that blocks equipment for the searched period. Whoever
+     * manages the station or is concerned by the reservation gets its title and the contact of its responsible
+     * person; anyone else gets what the read-only station calendar shows (« Réservé », period, status and the
+     * name of the responsible person).
+     *
+     * @return array{id: string, title: string, status: string, starts_at: CarbonInterface, ends_at: CarbonInterface, responsible_user: array{id: int|null, name: string, email: string|null}, can_view_details: bool}
+     */
+    public function blockingSummary(Reservation $conflict, ?User $viewer, bool $viewerCanManage): array
+    {
+        $canViewDetails = $viewerCanManage || ($viewer !== null && $conflict->concerns($viewer));
+        $summary = $this->reservationSummary($conflict);
+
+        return [
+            ...$summary,
+            'title' => $canViewDetails ? $summary['title'] : 'Réservé',
+            'responsible_user' => [
+                ...$summary['responsible_user'],
+                'email' => $canViewDetails ? $summary['responsible_user']['email'] : null,
+            ],
+            'can_view_details' => $canViewDetails,
+        ];
+    }
+
     /** @return array<int, string> */
     private function blockingReservationStatuses(): array
     {
