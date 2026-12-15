@@ -8,6 +8,7 @@ import {
     Truck,
 } from '@lucide/vue';
 import { computed } from 'vue';
+import { PageHeader } from '@/components/application';
 import InputError from '@/components/InputError.vue';
 import ReportIssueDialog from '@/components/issues/ReportIssueDialog.vue';
 import CatalogImage from '@/components/material/CatalogImage.vue';
@@ -106,196 +107,177 @@ const canReportIssue = computed(
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-    >
-        <header>
-            <Button
-                v-if="page.props.auth.can.checkout"
-                as-child
-                variant="ghost"
-                size="sm"
-                class="-ml-3"
-            >
-                <Link :href="checkoutCreate()">
-                    <ArrowLeft class="size-4" />Panier de sortie
-                </Link>
-            </Button>
-            <p
-                class="text-primary mt-4 text-[10px] font-semibold tracking-[0.2em] uppercase"
-            >
-                Code QR reconnu
-            </p>
-            <h1 class="mt-1 text-3xl font-medium tracking-[-0.045em]">
-                Confirmer le matériel scanné
-            </h1>
-        </header>
-
-        <section
-            class="admin-panel bg-card overflow-hidden rounded-xl border shadow-sm"
+    <div class="admin-page flex flex-1 flex-col">
+        <PageHeader
+            title="Confirmer le matériel scanné"
+            eyebrow="Code QR reconnu"
         >
-            <div class="flex items-start gap-4 p-5 sm:p-6">
-                <CatalogImage
-                    :src="target.thumbnail_url ?? target.image_url"
-                    :alt="target.name"
-                    :kind="target.type"
-                    class="size-20 rounded-xl border"
-                />
-                <div class="min-w-0 flex-1">
-                    <p class="text-primary font-mono text-sm font-semibold">
-                        {{ target.asset_tag }}
+            <template v-if="page.props.auth.can.checkout" #actions>
+                <Button as-child variant="outline">
+                    <Link :href="checkoutCreate()">
+                        <ArrowLeft class="size-4" />Panier de sortie
+                    </Link>
+                </Button>
+            </template>
+        </PageHeader>
+
+        <div class="mx-auto flex w-full max-w-2xl flex-col gap-6">
+            <section
+                class="admin-panel bg-card overflow-hidden rounded-xl border shadow-sm"
+            >
+                <div class="flex items-start gap-4 p-5 sm:p-6">
+                    <CatalogImage
+                        :src="target.thumbnail_url ?? target.image_url"
+                        :alt="target.name"
+                        :kind="target.type"
+                        class="size-20 rounded-xl border"
+                    />
+                    <div class="min-w-0 flex-1">
+                        <p class="text-primary font-mono text-sm font-semibold">
+                            {{ target.asset_tag }}
+                        </p>
+                        <h2 class="mt-1 text-xl font-semibold">
+                            {{ target.name }}
+                        </h2>
+                        <p class="text-muted-foreground mt-1 text-sm">
+                            {{ station.name }} ·
+                            {{
+                                target.type === 'kit'
+                                    ? `${target.item_count} éléments suivis`
+                                    : (target.category?.name ??
+                                      'Matériel individuel')
+                            }}
+                        </p>
+                        <div
+                            v-if="target.type === 'equipment'"
+                            class="mt-4 flex flex-wrap gap-2"
+                        >
+                            <StatusBadge :value="target.lifecycle_status" />
+                            <StatusBadge :value="target.custody_status" />
+                            <StatusBadge :value="target.condition" />
+                        </div>
+                    </div>
+                </div>
+
+                <div
+                    v-if="target.equipment_items?.length"
+                    class="bg-muted/20 border-t p-5"
+                >
+                    <p
+                        class="text-muted-foreground text-xs font-semibold tracking-wide uppercase"
+                    >
+                        Contenu du kit
                     </p>
-                    <h2 class="mt-1 text-xl font-semibold">
-                        {{ target.name }}
-                    </h2>
-                    <p class="text-muted-foreground mt-1 text-sm">
-                        {{ station.name }} ·
+                    <div class="mt-3 grid grid-cols-1 gap-2">
+                        <div
+                            v-for="item in target.equipment_items"
+                            :key="item.id"
+                            class="bg-background flex items-center justify-between gap-3 rounded-lg border p-3"
+                        >
+                            <CatalogImage
+                                :src="item.thumbnail_url ?? item.image_url"
+                                :alt="item.name"
+                                class="size-12 rounded-lg border"
+                            />
+                            <div class="min-w-0 flex-1">
+                                <p
+                                    class="text-primary font-mono text-xs font-semibold"
+                                >
+                                    {{ item.asset_tag }}
+                                </p>
+                                <p class="truncate text-sm font-medium">
+                                    {{ item.name }}
+                                </p>
+                            </div>
+                            <StatusBadge :value="item.custody_status" />
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <div
+                v-if="indivisibleKit"
+                role="status"
+                class="border-primary/30 bg-primary/5 flex gap-3 rounded-xl border p-4"
+            >
+                <Truck
+                    class="text-primary mt-0.5 size-5 shrink-0"
+                    aria-hidden="true"
+                />
+                <div>
+                    <p class="font-semibold">
                         {{
-                            target.type === 'kit'
-                                ? `${target.item_count} éléments suivis`
-                                : (target.category?.name ??
-                                  'Matériel individuel')
+                            indivisibleKit.vehicle_plate
+                                ? `Équipement installé dans le véhicule ${indivisibleKit.vehicle_plate}`
+                                : `Élément du kit indivisible « ${indivisibleKit.name} »`
                         }}
                     </p>
-                    <div
-                        v-if="target.type === 'equipment'"
-                        class="mt-4 flex flex-wrap gap-2"
-                    >
-                        <StatusBadge :value="target.lifecycle_status" />
-                        <StatusBadge :value="target.custody_status" />
-                        <StatusBadge :value="target.condition" />
-                    </div>
+                    <p class="text-muted-foreground mt-1 text-sm">
+                        {{ indivisibleKit.reason }} Il ne sort qu’avec
+                        {{
+                            indivisibleKit.vehicle_plate
+                                ? 'le véhicule et toute sa dotation fixe'
+                                : 'le kit complet'
+                        }}
+                        ({{ indivisibleKit.asset_tag }}).
+                    </p>
                 </div>
             </div>
 
             <div
-                v-if="target.equipment_items?.length"
-                class="bg-muted/20 border-t p-5"
+                v-if="requiresStationSwitch && !target.return_reservation_id"
+                role="status"
+                class="border-kizai-mustard/50 bg-kizai-pale-mustard/15 flex gap-3 rounded-xl border p-4"
             >
-                <p
-                    class="text-muted-foreground text-xs font-semibold tracking-wide uppercase"
-                >
-                    Contenu du kit
-                </p>
-                <div class="mt-3 grid grid-cols-1 gap-2">
-                    <div
-                        v-for="item in target.equipment_items"
-                        :key="item.id"
-                        class="bg-background flex items-center justify-between gap-3 rounded-lg border p-3"
-                    >
-                        <CatalogImage
-                            :src="item.thumbnail_url ?? item.image_url"
-                            :alt="item.name"
-                            class="size-12 rounded-lg border"
-                        />
-                        <div class="min-w-0 flex-1">
-                            <p
-                                class="text-primary font-mono text-xs font-semibold"
-                            >
-                                {{ item.asset_tag }}
-                            </p>
-                            <p class="truncate text-sm font-medium">
-                                {{ item.name }}
-                            </p>
-                        </div>
-                        <StatusBadge :value="item.custody_status" />
-                    </div>
+                <AlertTriangle
+                    class="text-kizai-mustard mt-0.5 size-5 shrink-0"
+                    aria-hidden="true"
+                />
+                <div>
+                    <p class="font-semibold">Passer à {{ station.name }}</p>
+                    <p class="text-muted-foreground mt-1 text-sm">
+                        L’ajout de ce matériel changera votre station active et
+                        remplacera tout panier de sortie d’une autre station.
+                    </p>
                 </div>
             </div>
-        </section>
 
-        <div
-            v-if="indivisibleKit"
-            role="status"
-            class="border-primary/30 bg-primary/5 flex gap-3 rounded-xl border p-4"
-        >
-            <Truck
-                class="text-primary mt-0.5 size-5 shrink-0"
-                aria-hidden="true"
-            />
-            <div>
-                <p class="font-semibold">
-                    {{
-                        indivisibleKit.vehicle_plate
-                            ? `Équipement installé dans le véhicule ${indivisibleKit.vehicle_plate}`
-                            : `Élément du kit indivisible « ${indivisibleKit.name} »`
-                    }}
-                </p>
-                <p class="text-muted-foreground mt-1 text-sm">
-                    {{ indivisibleKit.reason }} Il ne sort qu’avec
-                    {{
-                        indivisibleKit.vehicle_plate
-                            ? 'le véhicule et toute sa dotation fixe'
-                            : 'le kit complet'
-                    }}
-                    ({{ indivisibleKit.asset_tag }}).
-                </p>
-            </div>
-        </div>
-
-        <div
-            v-if="requiresStationSwitch && !target.return_reservation_id"
-            role="status"
-            class="border-kizai-mustard/50 bg-kizai-pale-mustard/15 flex gap-3 rounded-xl border p-4"
-        >
-            <AlertTriangle
-                class="text-kizai-mustard mt-0.5 size-5 shrink-0"
-                aria-hidden="true"
-            />
-            <div>
-                <p class="font-semibold">Passer à {{ station.name }}</p>
-                <p class="text-muted-foreground mt-1 text-sm">
-                    L’ajout de ce matériel changera votre station active et
-                    remplacera tout panier de sortie d’une autre station.
-                </p>
-            </div>
-        </div>
-
-        <Button
-            v-if="target.return_reservation_id"
-            as-child
-            size="lg"
-            class="min-h-12"
-        >
-            <Link
-                :href="
-                    showReservation.url(target.return_reservation_id, {
-                        query: { return_item: target.id },
-                    }) + '#return-report'
-                "
-            >
-                <RotateCcw class="size-5" />Signaler le retour
-            </Link>
-        </Button>
-        <Form
-            v-else
-            v-bind="addRoute"
-            #default="{ errors, processing }"
-            class="grid gap-3"
-        >
-            <input
-                v-if="requiresStationSwitch"
-                type="hidden"
-                name="replace_station"
-                value="1"
-            />
-            <InputError :message="errors.station" />
-            <Button
-                type="submit"
-                size="lg"
-                class="min-h-12 w-full"
-                :disabled="processing"
-            >
-                <PackageCheck class="size-5" />
-                {{ addLabel }}
+            <Button v-if="target.return_reservation_id" as-child>
+                <Link
+                    :href="
+                        showReservation.url(target.return_reservation_id, {
+                            query: { return_item: target.id },
+                        }) + '#return-report'
+                    "
+                >
+                    <RotateCcw class="size-4" />Signaler le retour
+                </Link>
             </Button>
-        </Form>
+            <Form
+                v-else
+                v-bind="addRoute"
+                #default="{ errors, processing }"
+                class="grid gap-3"
+            >
+                <input
+                    v-if="requiresStationSwitch"
+                    type="hidden"
+                    name="replace_station"
+                    value="1"
+                />
+                <InputError :message="errors.station" />
+                <Button type="submit" class="w-full" :disabled="processing">
+                    <PackageCheck class="size-4" />
+                    {{ addLabel }}
+                </Button>
+            </Form>
 
-        <ReportIssueDialog
-            v-if="canReportIssue"
-            :equipment-item="target"
-            variant="outline"
-            block
-        />
+            <ReportIssueDialog
+                v-if="canReportIssue"
+                :equipment-item="target"
+                variant="outline"
+                block
+            />
+        </div>
     </div>
 </template>

@@ -214,9 +214,7 @@ function formatDate(value: string): string {
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 pb-28 md:p-8 md:pb-12"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader
             :title="
                 reservation.vehicle
@@ -224,20 +222,13 @@ function formatDate(value: string): string {
                     : `Préparer ${reservation.title}`
             "
             :description="`${formatDate(reservation.starts_at)} · ${reservation.responsible_user?.name ?? 'Non attribué'}`"
+            :eyebrow="
+                reservation.vehicle ? 'Contrôle du chargement' : 'Remise mobile'
+            "
         >
-            <template #meta>
-                <span
-                    class="text-primary text-xs font-semibold tracking-[0.16em] uppercase"
-                >
-                    {{
-                        reservation.vehicle
-                            ? 'Contrôle du chargement'
-                            : 'Remise mobile'
-                    }}
-                </span>
+            <template v-if="reservation.vehicle" #meta>
                 <p
-                    v-if="reservation.vehicle"
-                    class="border-primary/20 bg-primary/5 mt-2 flex items-start gap-2 rounded-lg border p-3 text-sm"
+                    class="border-primary/20 bg-primary/5 flex items-start gap-2 rounded-lg border p-3 text-sm"
                 >
                     <Truck
                         class="text-primary mt-0.5 size-4 shrink-0"
@@ -311,7 +302,6 @@ function formatDate(value: string): string {
                 <Button
                     type="submit"
                     variant="outline"
-                    class="min-h-11"
                     :disabled="scanHttp.processing"
                 >
                     <Spinner v-if="scanHttp.processing" />Enregistrer le scan
@@ -348,7 +338,6 @@ function formatDate(value: string): string {
                     type="button"
                     size="sm"
                     variant="outline"
-                    class="min-h-11"
                     :disabled="queue.syncing.value"
                     @click="queue.syncNow"
                 >
@@ -369,7 +358,7 @@ function formatDate(value: string): string {
                 <span class="truncate font-mono">{{ code }}</span>
                 <Button
                     type="button"
-                    size="icon"
+                    size="icon-sm"
                     variant="ghost"
                     @click="queue.removePending(index)"
                 >

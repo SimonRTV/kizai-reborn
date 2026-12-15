@@ -9,9 +9,11 @@ use Database\Factories\EquipmentIssueFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * @property int $id
@@ -33,6 +35,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonInterface|null $maintenance_started_at
  * @property string|null $vendor
  * @property int|null $cost_cents
+ * @property bool $is_replaced
+ * @property string|null $replacement_equipment_item_id
  * @property-read Station $station
  * @property-read EquipmentItem $equipmentItem
  * @property-read Reservation|null $reservation
@@ -40,8 +44,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property-read User|null $openedBy
  * @property-read User|null $resolvedBy
  * @property-read MaintenancePlan|null $maintenancePlan
+ * @property-read EquipmentItem|null $replacementEquipmentItem
+ * @property-read Collection<int, User> $assignees
  */
-#[Fillable(['station_id', 'equipment_item_id', 'reservation_id', 'condition_report_id', 'opened_by_id', 'resolved_by_id', 'maintenance_plan_id', 'type', 'status', 'description', 'resolution_notes', 'opened_at', 'resolved_at', 'scheduled_for', 'expected_back_on', 'vendor', 'cost_cents', 'maintenance_started_at'])]
+#[Fillable(['station_id', 'equipment_item_id', 'reservation_id', 'condition_report_id', 'opened_by_id', 'resolved_by_id', 'maintenance_plan_id', 'type', 'status', 'description', 'resolution_notes', 'opened_at', 'resolved_at', 'scheduled_for', 'expected_back_on', 'vendor', 'cost_cents', 'maintenance_started_at', 'is_replaced', 'replacement_equipment_item_id'])]
 class EquipmentIssue extends Model
 {
     /** @use HasFactory<EquipmentIssueFactory> */
@@ -66,6 +72,7 @@ class EquipmentIssue extends Model
             'expected_back_on' => 'date:Y-m-d',
             'maintenance_started_at' => 'datetime',
             'cost_cents' => 'integer',
+            'is_replaced' => 'boolean',
         ];
     }
 
@@ -73,6 +80,28 @@ class EquipmentIssue extends Model
     public function station(): BelongsTo
     {
         return $this->belongsTo(Station::class);
+    }
+
+    /**
+     * Members responsible for the repair or its follow-up.
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function assignees(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'equipment_issue_assignees')
+            ->withPivot('assigned_by_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * The catalogue item that replaced a lost one, when it was recorded at resolution.
+     *
+     * @return BelongsTo<EquipmentItem, $this>
+     */
+    public function replacementEquipmentItem(): BelongsTo
+    {
+        return $this->belongsTo(EquipmentItem::class, 'replacement_equipment_item_id');
     }
 
     /** @return BelongsTo<EquipmentItem, $this> */

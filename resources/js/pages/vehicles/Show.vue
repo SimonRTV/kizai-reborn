@@ -242,9 +242,7 @@ function period(reservation: VehicleReservationSummary): string {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader :title="chassis.name">
                 <template #badge>
                     <StatusBadge
@@ -284,11 +282,15 @@ function period(reservation: VehicleReservationSummary): string {
                 </template>
                 <template #actions>
                     <Button
-                        v-if="permissions.createReservation"
+                        v-if="permissions.update"
                         as-child
                         variant="outline"
-                        class="min-h-11"
                     >
+                        <Link :href="VehicleController.edit(vehicle.id)">
+                            <Pencil data-icon="inline-start" />Modifier
+                        </Link>
+                    </Button>
+                    <Button v-if="permissions.createReservation" as-child>
                         <Link
                             :href="
                                 reservationCreate({
@@ -300,15 +302,9 @@ function period(reservation: VehicleReservationSummary): string {
                             véhicule
                         </Link>
                     </Button>
-                    <Button v-if="permissions.update" as-child class="min-h-11">
-                        <Link :href="VehicleController.edit(vehicle.id)">
-                            <Pencil data-icon="inline-start" />Modifier
-                        </Link>
-                    </Button>
                     <Button
                         v-if="permissions.restore"
                         type="button"
-                        class="min-h-11"
                         :disabled="restoring"
                         @click="restoreVehicle"
                     >
@@ -360,7 +356,7 @@ function period(reservation: VehicleReservationSummary): string {
                 <CatalogImage
                     :src="chassis.image_url"
                     :alt="chassis.name"
-                    class="w-full max-w-72 place-self-center rounded-xl border shadow-sm"
+                    class="w-full max-w-72 self-start justify-self-center rounded-xl border shadow-sm"
                 />
                 <div
                     class="admin-panel bg-card rounded-xl border p-5 shadow-sm"
@@ -452,7 +448,6 @@ function period(reservation: VehicleReservationSummary): string {
                         <Button
                             type="submit"
                             variant="outline"
-                            class="min-h-11"
                             :disabled="processing"
                         >
                             <Spinner
@@ -855,7 +850,7 @@ function period(reservation: VehicleReservationSummary): string {
                         </p>
                     </div>
                 </div>
-                <Button as-child variant="outline" class="min-h-11">
+                <Button as-child variant="outline">
                     <Link :href="`${equipmentShow.url(chassis.id)}#ledger`">
                         Ouvrir le registre
                     </Link>
@@ -874,11 +869,7 @@ function period(reservation: VehicleReservationSummary): string {
                     @confirm="archiveVehicle"
                 >
                     <template #trigger>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            class="text-kizai-terracotta min-h-11"
-                        >
+                        <Button type="button" variant="outline">
                             <Archive data-icon="inline-start" />Archiver le
                             véhicule
                         </Button>

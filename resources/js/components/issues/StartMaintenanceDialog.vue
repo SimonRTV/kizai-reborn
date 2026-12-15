@@ -128,12 +128,7 @@ watch(open, (isOpen) => {
     >
         <AlertDialog v-model:open="open">
             <AlertDialogTrigger as-child>
-                <Button
-                    type="button"
-                    variant="outline"
-                    :size="size"
-                    class="min-h-11 sm:min-h-9"
-                >
+                <Button type="button" variant="outline" :size="size">
                     <Wrench class="size-4" />{{ label }}
                 </Button>
             </AlertDialogTrigger>

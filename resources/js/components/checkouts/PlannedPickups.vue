@@ -50,7 +50,7 @@ const productionQuery = computed(() => ({
                     Retrouvez la liste de matériel prévue pour le tournage.
                 </p>
             </div>
-            <Button as-child variant="outline" class="min-h-11">
+            <Button as-child variant="outline" size="sm">
                 <Link :href="create({ query: productionQuery })">
                     <CalendarPlus />Planifier une sortie
                 </Link>
@@ -92,7 +92,7 @@ const productionQuery = computed(() => ({
                             }}
                         </p>
                     </div>
-                    <Button as-child variant="outline" class="min-h-11">
+                    <Button as-child variant="outline" size="sm">
                         <Link
                             :href="
                                 pickup.can_pack

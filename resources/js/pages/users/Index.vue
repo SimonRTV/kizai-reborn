@@ -34,9 +34,7 @@ defineOptions({
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Utilisateurs"
                 description="Invitez, suspendez, sécurisez et gérez les accès aux comptes."

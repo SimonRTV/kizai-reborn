@@ -591,7 +591,7 @@ onMounted(() => {
 
 <template>
     <div
-        class="admin-page relative flex w-full min-w-0 flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
+        class="admin-page relative flex min-w-0 flex-1 flex-col"
         @dragenter="pageDragEnter"
         @dragleave="pageDragLeave"
         @dragover="pageDragOver"
@@ -731,7 +731,7 @@ onMounted(() => {
                                 canManageFolders &&
                                 currentFolder.depth < maxFolderDepth
                             "
-                            variant="ghost"
+                            variant="outline"
                             size="sm"
                             @click="openCreateFolder(currentFolder.id)"
                             ><FolderPlus data-icon="inline-start" />Nouveau
@@ -856,7 +856,7 @@ onMounted(() => {
                         </Select>
                         <Button
                             v-if="hasCustomView"
-                            variant="ghost"
+                            variant="outline"
                             :disabled="processing"
                             @click="resetView"
                             ><X data-icon="inline-start" />Réinitialiser</Button
@@ -962,14 +962,11 @@ onMounted(() => {
                                 <Button
                                     v-if="hasFilters"
                                     variant="outline"
-                                    size="sm"
                                     @click="resetView"
                                     >Réinitialiser les filtres</Button
                                 >
                                 <Button
                                     v-else-if="canUpload && currentFolder"
-                                    variant="outline"
-                                    size="sm"
                                     @click="uploadOpen = true"
                                     ><UploadCloud
                                         data-icon="inline-start"

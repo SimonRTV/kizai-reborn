@@ -159,11 +159,10 @@ onBeforeUnmount(() => {
             <Button
                 v-if="!scannerOpen"
                 type="button"
-                size="lg"
-                class="min-h-12 flex-1"
+                class="flex-1"
                 @click="startScanner"
             >
-                <QrCode class="size-5" />{{
+                <QrCode class="size-4" />{{
                     continuous
                         ? 'Scanner des codes QR à la suite'
                         : 'Scanner un code QR'
@@ -172,12 +171,10 @@ onBeforeUnmount(() => {
             <Button
                 v-if="scannerOpen"
                 type="button"
-                size="lg"
                 variant="outline"
-                class="min-h-12"
                 @click="stopScanner()"
             >
-                <CameraOff class="size-5" />Fermer la caméra
+                <CameraOff class="size-4" />Fermer la caméra
             </Button>
         </div>
         <div

@@ -33,10 +33,18 @@ class CheckoutReservationRequest extends FormRequest
             'items' => ['required', 'array', 'min:1'],
             'items.*.reservation_item_id' => ['required', 'integer', 'distinct', Rule::exists('reservation_items', 'id')->where('reservation_id', $reservationId)],
             'items.*.condition' => ['required', Rule::enum(EquipmentCondition::class)],
-            'items.*.notes' => ['required', 'string', 'max:2000'],
+            'items.*.notes' => ['nullable', 'required_unless:items.*.condition,good', 'string', 'max:2000'],
             'items.*.damage_acknowledged' => ['sometimes', 'boolean'],
             'items.*.odometer_km' => ['nullable', 'integer', 'min:0', 'max:9999999'],
             ...EvidencePhotoRules::for(),
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'items.*.notes.required_unless' => 'Ajoutez une note : l’état constaté n’est pas « Bon ».',
         ];
     }
 

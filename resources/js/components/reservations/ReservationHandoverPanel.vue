@@ -20,7 +20,7 @@ import type {
 } from '@/types';
 
 /**
- * Handover of reserved lines: condition, mandatory note and evidence per selected line.
+ * Handover of reserved lines: condition, note (optional when the condition is good) and evidence per selected line.
  *
  * As on the server, a photo is only required when the observed condition differs from the recorded one
  * (never for a missing item), damaged-but-usable equipment must be acknowledged, and an unusable or
@@ -78,6 +78,20 @@ watch(
     },
     { immediate: true },
 );
+/**
+ * An early pickup is allowed when no other approved booking needs the equipment in the meantime (the server
+ * checks it); the panel only warns so the gear of a later booking is not taken out by mistake.
+ */
+const startsLater = computed(
+    () => new Date(props.reservation.starts_at).getTime() > Date.now(),
+);
+const startsAtLabel = computed(() =>
+    new Intl.DateTimeFormat('fr-CH', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+        timeZone: props.timezone,
+    }).format(new Date(props.reservation.starts_at)),
+);
 const selectedCount = computed(
     () => reservedItems.value.filter((item) => selected[item.id]).length,
 );
@@ -122,6 +136,22 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
             :options="{ preserveScroll: true }"
             class="mt-5 grid gap-4"
         >
+            <div
+                v-if="startsLater"
+                class="border-kizai-mustard/50 bg-kizai-pale-mustard/15 flex items-start gap-2 rounded-lg border p-4 text-sm"
+                role="status"
+            >
+                <AlertTriangle
+                    class="text-kizai-mustard mt-0.5 size-4 shrink-0"
+                    aria-hidden="true"
+                />
+                <p>
+                    Sortie anticipée : cette réservation ne commence que le
+                    <strong>{{ startsAtLabel }}</strong
+                    >. Vérifiez qu’il s’agit bien du matériel de cette
+                    réservation.
+                </p>
+            </div>
             <div
                 v-if="leftBehindItems.length"
                 class="border-kizai-mustard/50 bg-kizai-pale-mustard/15 grid gap-2 rounded-lg border p-4 text-sm"
@@ -191,13 +221,17 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
                         <label
                             :for="`handover-${item.id}-notes`"
                             class="text-sm font-medium"
-                            >Note de remise obligatoire</label
+                            >{{
+                                conditions[item.id] === 'good'
+                                    ? 'Note de remise (facultative)'
+                                    : 'Note de remise obligatoire'
+                            }}</label
                         >
                         <Input
                             :id="`handover-${item.id}-notes`"
                             :disabled="!selected[item.id]"
                             :name="`items[${item.id}][notes]`"
-                            required
+                            :required="conditions[item.id] !== 'good'"
                             maxlength="2000"
                             placeholder="Accessoires vérifiés, usure visible, confirmation…"
                         />

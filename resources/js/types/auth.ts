@@ -59,6 +59,7 @@ export type Auth = {
         createReservations: boolean;
         checkout: boolean;
         viewIssues: boolean;
+        viewAssignedIssues: boolean;
         viewAudits: boolean;
         viewLedger: boolean;
         viewProductions: boolean;

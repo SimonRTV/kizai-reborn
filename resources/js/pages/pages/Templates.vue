@@ -76,9 +76,7 @@ function remove(): void {
 }
 </script>
 <template>
-    <main
-        class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-    >
+    <main class="admin-page flex flex-1 flex-col">
         <PageHeader
             title="Modèles et champs"
             description="Composez des pages uniques avec des mises en page et des groupes de champs réutilisables."
@@ -110,13 +108,13 @@ function remove(): void {
             aria-label="Gestion des modèles"
         >
             <Button
-                :variant="tab === 'templates' ? 'secondary' : 'ghost'"
+                :variant="tab === 'templates' ? 'outline' : 'ghost'"
                 :aria-pressed="tab === 'templates'"
                 @click="tab = 'templates'"
                 ><LayoutTemplate class="size-4" />Modèles
                 <Badge variant="outline">{{ templates.length }}</Badge></Button
             ><Button
-                :variant="tab === 'fields' ? 'secondary' : 'ghost'"
+                :variant="tab === 'fields' ? 'outline' : 'ghost'"
                 :aria-pressed="tab === 'fields'"
                 @click="tab = 'fields'"
                 ><ListFilter class="size-4" />Groupes de champs
@@ -183,7 +181,7 @@ function remove(): void {
                         "
                         ><Pencil class="size-4" />Modifier</Button
                     ><Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         :disabled="Boolean(template.pages_count)"
                         @click="
@@ -242,7 +240,7 @@ function remove(): void {
                         "
                         ><Pencil class="size-4" />Modifier</Button
                     ><Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         :disabled="Boolean(set.templates_count)"
                         @click="

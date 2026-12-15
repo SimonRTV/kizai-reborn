@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Form, Link, setLayoutProps } from '@inertiajs/vue3';
 import { Save } from '@lucide/vue';
+import { ref } from 'vue';
 import EquipmentItemController from '@/actions/App/Http/Controllers/EquipmentItemController';
 import { PageHeader } from '@/components/application';
 import CatalogImageField from '@/components/equipment/CatalogImageField.vue';
@@ -25,6 +26,9 @@ const props = defineProps<{
     /** ISO 4217 currency of the station, in which the amounts are typed. */
     currency: string;
 }>();
+
+/** Shows the due-back date only for equipment rented from outside. */
+const isExternalRental = ref(Boolean(props.equipmentItem?.is_external_rental));
 
 function optionLabel(option: FormOption): string {
     return option.is_active ? option.name : `${option.name} (inactif)`;
@@ -60,9 +64,7 @@ setLayoutProps({
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 :title="
                     equipmentItem
@@ -258,6 +260,47 @@ setLayoutProps({
                     />
                     <InputError :message="errors.description" />
                 </div>
+                <fieldset class="grid gap-5 border-t pt-6">
+                    <legend class="sr-only">Location externe</legend>
+                    <div>
+                        <h2 class="font-semibold">Location externe</h2>
+                        <p class="text-muted-foreground mt-1 text-sm">
+                            Pour du matériel loué à l’extérieur le temps d’une
+                            production. Une fois rendu au loueur, retirez-le du
+                            service : il disparaît du catalogue et des
+                            réservations, son historique est conservé.
+                        </p>
+                    </div>
+                    <input type="hidden" name="is_external_rental" value="0" />
+                    <label class="flex items-center gap-3 text-sm font-medium">
+                        <input
+                            v-model="isExternalRental"
+                            type="checkbox"
+                            name="is_external_rental"
+                            value="1"
+                            class="accent-kizai-jade size-4"
+                        />
+                        Matériel loué à l’extérieur
+                    </label>
+                    <div v-if="isExternalRental" class="grid gap-2 md:w-1/2">
+                        <Label for="rental_due_back_on">
+                            Retour au loueur prévu le
+                        </Label>
+                        <Input
+                            id="rental_due_back_on"
+                            name="rental_due_back_on"
+                            type="date"
+                            :default-value="
+                                equipmentItem?.rental_due_back_on?.slice(
+                                    0,
+                                    10,
+                                ) ?? ''
+                            "
+                            :aria-invalid="Boolean(errors.rental_due_back_on)"
+                        />
+                        <InputError :message="errors.rental_due_back_on" />
+                    </div>
+                </fieldset>
                 <fieldset class="grid gap-5 border-t pt-6">
                     <legend class="sr-only">Valeur et garantie</legend>
                     <div>

@@ -70,6 +70,11 @@ class StoreEquipmentItemRequest extends FormRequest
         /** @var array<string, mixed> $validated */
         $validated = $this->validated();
 
+        if (array_key_exists('is_external_rental', $validated)) {
+            $validated['is_external_rental'] = (bool) $validated['is_external_rental'];
+            $validated['rental_due_back_on'] = $validated['is_external_rental'] ? ($validated['rental_due_back_on'] ?? null) : null;
+        }
+
         return self::withAmountsInCents($validated);
     }
 
@@ -152,6 +157,8 @@ class StoreEquipmentItemRequest extends FormRequest
             'warranty_until' => ['nullable', 'date_format:Y-m-d'],
             'supplier' => ['nullable', 'string', 'max:160'],
             'invoice_reference' => ['nullable', 'string', 'max:120'],
+            'is_external_rental' => ['sometimes', 'boolean'],
+            'rental_due_back_on' => ['nullable', 'date_format:Y-m-d', 'exclude_unless:is_external_rental,1,true'],
         ];
     }
 
@@ -185,6 +192,8 @@ class StoreEquipmentItemRequest extends FormRequest
             'warranty_until' => 'fin de garantie',
             'supplier' => 'fournisseur',
             'invoice_reference' => 'référence de facture',
+            'is_external_rental' => 'location externe',
+            'rental_due_back_on' => 'retour au loueur prévu',
         ];
     }
 

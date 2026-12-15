@@ -61,12 +61,8 @@ const handleDelete = () => {
 
         <Dialog>
             <DialogTrigger as-child>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    class="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                >
-                    <Trash2 class="h-4 w-4" />
+                <Button variant="ghost" size="icon-sm">
+                    <Trash2 />
                     <span class="sr-only">Supprimer</span>
                 </Button>
             </DialogTrigger>
@@ -80,7 +76,7 @@ const handleDelete = () => {
                 </DialogDescription>
                 <DialogFooter class="gap-2">
                     <DialogClose as-child>
-                        <Button variant="secondary">Annuler</Button>
+                        <Button variant="outline">Annuler</Button>
                     </DialogClose>
                     <Button
                         variant="destructive"

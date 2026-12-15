@@ -64,9 +64,7 @@ function date(value: string): string {
 </script>
 
 <template>
-    <main
-        class="admin-page mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-    >
+    <main class="admin-page flex min-w-0 flex-1 flex-col">
         <PageHeader
             title="Corbeille des pages"
             description="Retrouvez les pages supprimées et restaurez-les lorsque vous en avez besoin."
@@ -111,7 +109,7 @@ function date(value: string): string {
                 :disabled="filter.processing"
                 ><Search class="size-4" />Rechercher</Button
             >
-            <Button v-if="search" variant="ghost" as-child
+            <Button v-if="search" variant="outline" as-child
                 ><Link :href="index()">Effacer</Link></Button
             >
         </form>
@@ -160,12 +158,13 @@ function date(value: string): string {
                 <div class="flex shrink-0 flex-wrap gap-2">
                     <Button
                         variant="outline"
+                        size="sm"
                         :disabled="action.processing"
                         @click="confirm(page, 'restore')"
                         ><RotateCcw class="size-4" />Restaurer</Button
                     ><Button
-                        variant="ghost"
-                        class="text-destructive hover:text-destructive"
+                        variant="outline"
+                        size="sm"
                         :disabled="action.processing"
                         @click="confirm(page, 'delete')"
                         ><Trash2 class="size-4" />Supprimer
@@ -179,7 +178,11 @@ function date(value: string): string {
             aria-label="Pagination de la corbeille"
             class="flex items-center justify-between gap-3"
         >
-            <Button v-if="pages.current_page > 1" variant="outline" as-child
+            <Button
+                v-if="pages.current_page > 1"
+                variant="outline"
+                size="sm"
+                as-child
                 ><Link
                     :href="
                         index({
@@ -195,6 +198,7 @@ function date(value: string): string {
             <Button
                 v-if="pages.current_page < pages.last_page"
                 variant="outline"
+                size="sm"
                 as-child
                 ><Link
                     :href="

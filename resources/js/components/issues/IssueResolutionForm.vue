@@ -16,10 +16,14 @@ import type { EquipmentItem, NamedOption } from '@/types';
  * The state lives in the form, so a validation error keeps what was typed. The defaults describe the
  * usual outcome: the equipment goes back into service, usable, where it already is. The vendor and
  * the final cost start from what the follow-up already recorded.
+ *
+ * A lost item (« missing » incident) reads its outcomes as found or lost: lost equipment leaves the inventory
+ * and may be marked replaced, optionally naming the replacement by its asset tag.
  */
 const props = defineProps<{
     issue: {
         id: number;
+        type: string;
         vendor?: string | null;
         cost_cents?: number | null;
         equipment_item: Pick<
@@ -35,10 +39,18 @@ const props = defineProps<{
 /** Conditions an item going back into service cannot keep. */
 const outOfServiceConditions = ['missing', 'unusable'];
 
-const lifecycleLabels: Record<string, string> = {
-    active: 'Remettre en service',
-    retired: 'Retirer du service',
-};
+const isLoss = computed(() => props.issue.type === 'missing');
+const lifecycleLabels = computed<Record<string, string>>(() =>
+    isLoss.value
+        ? {
+              active: 'Retrouvé : remettre en service',
+              retired: 'Perdu : retirer de l’inventaire',
+          }
+        : {
+              active: 'Remettre en service',
+              retired: 'Retirer du service',
+          },
+);
 
 function usableCondition(): string {
     return outOfServiceConditions.includes(props.issue.equipment_item.condition)
@@ -56,6 +68,8 @@ const form = useForm({
         | '',
     resolution_notes: '',
     vendor: props.issue.vendor ?? '',
+    is_replaced: false,
+    replacement_asset_tag: '',
     cost:
         typeof props.issue.cost_cents === 'number'
             ? (props.issue.cost_cents / 100).toFixed(2)
@@ -63,6 +77,7 @@ const form = useForm({
 });
 
 const returnsToService = computed(() => form.lifecycle_status === 'active');
+const recordsLoss = computed(() => isLoss.value && !returnsToService.value);
 const isCheckedOut = computed(
     () => props.issue.equipment_item.custody_status === 'checked_out',
 );
@@ -89,13 +104,19 @@ const errorMessage = computed(() => {
         errors.lifecycle_status ??
         errors.condition ??
         errors.location_id ??
+        errors.is_replaced ??
+        errors.replacement_asset_tag ??
         errors.vendor ??
         errors.cost
     );
 });
 
 function submit(): void {
-    form.submit(EquipmentIssueController.update(props.issue), {
+    form.transform((data) =>
+        recordsLoss.value && data.is_replaced
+            ? data
+            : { ...data, is_replaced: false, replacement_asset_tag: '' },
+    ).submit(EquipmentIssueController.update(props.issue), {
         preserveScroll: true,
     });
 }
@@ -197,6 +218,28 @@ function submit(): void {
                 />
             </div>
         </div>
+        <div v-if="recordsLoss" class="grid gap-2 md:col-span-2">
+            <label class="flex items-center gap-2 text-sm font-medium">
+                <input
+                    v-model="form.is_replaced"
+                    type="checkbox"
+                    class="accent-kizai-jade size-4"
+                />
+                Le matériel perdu a été remplacé
+            </label>
+            <template v-if="form.is_replaced">
+                <Label :for="`issue-${issue.id}-replacement`"
+                    >N° d’inventaire du remplaçant (facultatif)</Label
+                >
+                <Input
+                    :id="`issue-${issue.id}-replacement`"
+                    v-model="form.replacement_asset_tag"
+                    maxlength="255"
+                    autocomplete="off"
+                    placeholder="CAM-042"
+                />
+            </template>
+        </div>
         <div class="grid gap-2">
             <Label :for="`issue-${issue.id}-notes`">Note de résolution</Label>
             <textarea
@@ -233,11 +276,7 @@ function submit(): void {
         </div>
         <div class="grid gap-2 self-end md:col-span-2 md:justify-items-end">
             <InputError :message="errorMessage" />
-            <Button
-                type="submit"
-                class="min-h-11 md:min-h-9"
-                :disabled="form.processing"
-            >
+            <Button type="submit" :disabled="form.processing">
                 <Spinner v-if="form.processing" />
                 <CheckCircle2 v-else class="size-4" />Résoudre l’incident
             </Button>

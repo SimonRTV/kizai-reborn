@@ -22,6 +22,7 @@ class SaveEquipmentItem
         'asset_tag', 'name', 'manufacturer', 'model', 'serial_number', 'acquired_on', 'description',
         'equipment_category_id', 'current_location_id', 'condition',
         'purchase_price_cents', 'replacement_value_cents', 'warranty_until', 'supplier', 'invoice_reference',
+        'is_external_rental', 'rental_due_back_on',
     ];
 
     public function __construct(
@@ -84,8 +85,9 @@ class SaveEquipmentItem
             ...$equipmentItem->only([
                 'asset_tag', 'name', 'manufacturer', 'model', 'serial_number', 'equipment_category_id',
                 'current_location_id', 'condition', 'lifecycle_status', 'custody_status', 'retired_at',
-                'purchase_price_cents', 'replacement_value_cents', 'supplier', 'invoice_reference',
+                'purchase_price_cents', 'replacement_value_cents', 'supplier', 'invoice_reference', 'is_external_rental',
             ]),
+            'rental_due_back_on' => $equipmentItem->rental_due_back_on?->toDateString(),
             'image_media_id' => $equipmentItem->attachments()->value('media.id'),
             'acquired_on' => $equipmentItem->acquired_on?->toDateString(),
             'warranty_until' => $equipmentItem->warranty_until?->toDateString(),

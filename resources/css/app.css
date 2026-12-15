@@ -567,8 +567,15 @@ html.dark {
 .admin-topbar {
     background: color-mix(in srgb, var(--admin-canvas) 92%, transparent);
 }
+/*
+  Every workspace page shares one content column: same width, padding and
+  vertical rhythm. Pages must not set their own max-width, padding or gap.
+*/
 .admin-workspace .admin-page {
-    @apply gap-8 p-5 md:p-8 lg:p-10;
+    @apply mx-auto w-full max-w-[1600px] gap-8 px-5 pt-5 md:px-8 md:pt-8 lg:px-10 lg:pt-10;
+}
+.admin-workspace .admin-page:not([class*='pb-']) {
+    @apply pb-5 md:pb-8 lg:pb-10;
 }
 .admin-workspace [data-slot='card'],
 .admin-panel,
@@ -590,6 +597,21 @@ html.dark {
 }
 .admin-workspace [data-slot='button'] {
     @apply font-medium shadow-none;
+}
+/* Touch targets are handled here, never with per-button min-height classes. */
+@media (pointer: coarse) {
+    .admin-workspace .admin-page [data-slot='button'],
+    :is(
+            [data-slot='dialog-footer'],
+            [data-slot='alert-dialog-footer'],
+            [data-slot='sheet-footer']
+        )
+        [data-slot='button'] {
+        @apply min-h-11;
+    }
+    .admin-workspace .admin-page [data-slot='button'][data-size^='icon'] {
+        @apply min-w-11;
+    }
 }
 .admin-workspace
     :is(

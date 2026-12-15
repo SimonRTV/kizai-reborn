@@ -153,9 +153,7 @@ function fittedError(errors: Record<string, string>): string | undefined {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 :title="vehicle ? 'Modifier le véhicule' : 'Nouveau véhicule'"
                 description="Le véhicule est un matériel réservable : son châssis, sa dotation fixe et son espace de chargement voyagent ensemble."
@@ -613,7 +611,7 @@ function fittedError(errors: Record<string, string>): string | undefined {
                 <div
                     class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
                 >
-                    <Button as-child variant="outline" class="min-h-11">
+                    <Button as-child variant="outline">
                         <Link
                             :href="
                                 vehicle
@@ -624,11 +622,7 @@ function fittedError(errors: Record<string, string>): string | undefined {
                             Annuler
                         </Link>
                     </Button>
-                    <Button
-                        type="submit"
-                        class="min-h-11"
-                        :disabled="processing"
-                    >
+                    <Button type="submit" :disabled="processing">
                         <Spinner v-if="processing" data-icon="inline-start" />
                         <Save v-else data-icon="inline-start" />
                         {{

@@ -172,28 +172,28 @@ class StationSharedPropsTest extends TestCase
             'member' => ['member', false, [
                 'createStation' => false, 'manageStation' => false, 'viewEquipment' => true, 'manageEquipment' => false,
                 'printLabels' => false, 'viewKits' => true, 'manageKits' => false, 'viewReservations' => true,
-                'createReservations' => true, 'checkout' => false, 'viewIssues' => false, 'viewAudits' => false, 'viewLedger' => false,
+                'createReservations' => true, 'checkout' => false, 'viewIssues' => false, 'viewAssignedIssues' => false, 'viewAudits' => false, 'viewLedger' => false,
                 'viewProductions' => true, 'manageProductions' => true, 'viewVehicles' => true, 'manageVehicles' => false,
                 'viewPlanning' => true, 'viewMaintenance' => false, 'reportIssues' => true,
             ]],
             'self-service member' => ['member', true, [
                 'createStation' => false, 'manageStation' => false, 'viewEquipment' => true, 'manageEquipment' => false,
                 'printLabels' => false, 'viewKits' => true, 'manageKits' => false, 'viewReservations' => true,
-                'createReservations' => true, 'checkout' => true, 'viewIssues' => false, 'viewAudits' => false, 'viewLedger' => false,
+                'createReservations' => true, 'checkout' => true, 'viewIssues' => false, 'viewAssignedIssues' => false, 'viewAudits' => false, 'viewLedger' => false,
                 'viewProductions' => true, 'manageProductions' => true, 'viewVehicles' => true, 'manageVehicles' => false,
                 'viewPlanning' => true, 'viewMaintenance' => false, 'reportIssues' => true,
             ]],
             'manager' => ['manager', false, [
                 'createStation' => false, 'manageStation' => true, 'viewEquipment' => true, 'manageEquipment' => true,
                 'printLabels' => true, 'viewKits' => true, 'manageKits' => true, 'viewReservations' => true,
-                'createReservations' => true, 'checkout' => true, 'viewIssues' => true, 'viewAudits' => true, 'viewLedger' => true,
+                'createReservations' => true, 'checkout' => true, 'viewIssues' => true, 'viewAssignedIssues' => false, 'viewAudits' => true, 'viewLedger' => true,
                 'viewProductions' => true, 'manageProductions' => true, 'viewVehicles' => true, 'manageVehicles' => true,
                 'viewPlanning' => true, 'viewMaintenance' => true, 'reportIssues' => true,
             ]],
             'owner' => ['owner', false, [
                 'createStation' => true, 'manageStation' => true, 'viewEquipment' => true, 'manageEquipment' => true,
                 'printLabels' => true, 'viewKits' => true, 'manageKits' => true, 'viewReservations' => true,
-                'createReservations' => true, 'checkout' => true, 'viewIssues' => true, 'viewAudits' => true, 'viewLedger' => true,
+                'createReservations' => true, 'checkout' => true, 'viewIssues' => true, 'viewAssignedIssues' => false, 'viewAudits' => true, 'viewLedger' => true,
                 'viewProductions' => true, 'manageProductions' => true, 'viewVehicles' => true, 'manageVehicles' => true,
                 'viewPlanning' => true, 'viewMaintenance' => true, 'reportIssues' => true,
             ]],
@@ -243,7 +243,7 @@ class StationSharedPropsTest extends TestCase
 
         $this->registerMaterialRoutes();
 
-        $this->assertCount(13, app(BuildMaterialNavigation::class)->handle($manager, $abilities));
+        $this->assertCount(14, app(BuildMaterialNavigation::class)->handle($manager, $abilities));
 
         Route::setRoutes(new RouteCollection);
 

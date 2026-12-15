@@ -788,7 +788,7 @@ function moveChildWithKeyboard(
                     <Button
                         v-if="items.length > 1"
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         @click="toggleAllItems"
                     >
@@ -827,11 +827,7 @@ function moveChildWithKeyboard(
                 :icon="ListTree"
             >
                 <template #actions>
-                    <Button
-                        type="button"
-                        variant="outline"
-                        @click="addItem('link')"
-                    >
+                    <Button type="button" @click="addItem('link')">
                         <Plus data-icon="inline-start" />
                         Ajouter le premier lien
                     </Button>

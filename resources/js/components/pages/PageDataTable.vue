@@ -185,6 +185,7 @@ watch(
             <Button
                 type="button"
                 size="sm"
+                variant="outline"
                 :disabled="processing || bulk.processing"
                 @click="requestBulk('publish')"
                 >Publier</Button
@@ -200,7 +201,7 @@ watch(
             <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                variant="outline"
                 :disabled="processing || bulk.processing"
                 @click="selectedIds = []"
                 >Désélectionner</Button

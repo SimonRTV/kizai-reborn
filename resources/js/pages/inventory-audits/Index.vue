@@ -59,9 +59,7 @@ function pageUrl(page: number): string {
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader
             title="Inventaires physiques"
             description="Figez la liste attendue d’un emplacement, scannez sur place, puis rapprochez seulement les écarts confirmés."
@@ -112,7 +110,7 @@ function pageUrl(page: number): string {
             </div>
             <Button
                 type="submit"
-                class="min-h-10 md:mt-[1.375rem]"
+                class="md:mt-[1.375rem]"
                 :disabled="processing"
             >
                 <Spinner v-if="processing" />
@@ -212,7 +210,12 @@ function pageUrl(page: number): string {
             aria-label="Pagination des inventaires"
             class="flex items-center justify-between gap-4"
         >
-            <Button v-if="audits.current_page > 1" variant="outline" as-child>
+            <Button
+                v-if="audits.current_page > 1"
+                variant="outline"
+                size="sm"
+                as-child
+            >
                 <Link :href="pageUrl(audits.current_page - 1)">Précédent</Link>
             </Button>
             <span v-else />
@@ -222,6 +225,7 @@ function pageUrl(page: number): string {
             <Button
                 v-if="audits.current_page < audits.last_page"
                 variant="outline"
+                size="sm"
                 as-child
             >
                 <Link :href="pageUrl(audits.current_page + 1)">Suivant</Link>

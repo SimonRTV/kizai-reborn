@@ -52,12 +52,7 @@ function nextLine(vehicle: DashboardVehicle): string | null {
                     </p>
                 </div>
             </div>
-            <Button
-                as-child
-                variant="ghost"
-                size="sm"
-                class="min-h-11 sm:min-h-9"
-            >
+            <Button as-child variant="outline" size="sm">
                 <Link :href="VehicleController.index()">Tout voir</Link>
             </Button>
         </div>

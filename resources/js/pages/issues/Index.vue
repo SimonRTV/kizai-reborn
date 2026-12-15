@@ -5,6 +5,7 @@ import {
     CalendarClock,
     CheckCircle2,
     PackageX,
+    UserRound,
     Wrench,
 } from '@lucide/vue';
 import { ref, watch } from 'vue';
@@ -13,6 +14,7 @@ import { show as equipmentShow } from '@/actions/App/Http/Controllers/EquipmentI
 import { index as maintenanceIndex } from '@/actions/App/Http/Controllers/MaintenanceController';
 import { EmptyState, PageHeader } from '@/components/application';
 import ConditionReportHistory from '@/components/condition-reports/ConditionReportHistory.vue';
+import AssignIssueDialog from '@/components/issues/AssignIssueDialog.vue';
 import IssueDetailsDialog from '@/components/issues/IssueDetailsDialog.vue';
 import IssueResolutionForm from '@/components/issues/IssueResolutionForm.vue';
 import ReturnToServiceDialog from '@/components/issues/ReturnToServiceDialog.vue';
@@ -40,7 +42,8 @@ type IssueEquipment = Pick<
     | 'current_location_id'
 >;
 
-type IssueCard = Omit<EquipmentIssue, 'equipment_item'> & {
+type IssueCard = Omit<EquipmentIssue, 'equipment_item' | 'assignees'> & {
+    assignees: UserReference[];
     /** The equipment with the number of issues still open on it. */
     equipment_item: IssueEquipment & { open_issues_count: number };
     opened_by: UserReference | null;
@@ -51,6 +54,12 @@ const props = defineProps<{
     issues: Pagination<IssueCard>;
     status: string;
     type: string;
+    /** False for members who only see the incidents assigned to them (read-only, without costs). */
+    seesWholeQueue: boolean;
+    /** « me » when only the issues assigned to the current user are listed. */
+    assigned: 'me' | null;
+    /** Active owners and managers of the station, who can be assigned. */
+    members: UserReference[];
     types: Array<{ value: string; label: string }>;
     /** Equipment in maintenance or missing that no open issue explains. */
     outOfService: IssueEquipment[];
@@ -111,20 +120,32 @@ function formatCost(cents: number): string {
     }).format(cents / 100);
 }
 
-function query(overrides: { status?: string; type?: string; page?: number }) {
+function query(overrides: {
+    status?: string;
+    type?: string;
+    assigned?: 'me' | null;
+    page?: number;
+}) {
     const status = overrides.status ?? props.status;
     const type = overrides.type ?? props.type;
+    const assigned =
+        overrides.assigned === undefined ? props.assigned : overrides.assigned;
 
     return {
         status,
         ...(type === 'all' ? {} : { type }),
+        ...(assigned ? { assigned } : {}),
         ...(overrides.page && overrides.page > 1
             ? { page: overrides.page }
             : {}),
     };
 }
 
-function filter(overrides: { status?: IssueFilter; type?: string }): void {
+function filter(overrides: {
+    status?: IssueFilter;
+    type?: string;
+    assigned?: 'me' | null;
+}): void {
     router.get(EquipmentIssueController.index().url, query(overrides), {
         preserveState: true,
         preserveScroll: true,
@@ -141,21 +162,38 @@ function isOutOfService(equipment: IssueEquipment): boolean {
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader
-            title="Incidents et maintenance"
-            description="Les dommages, le matériel manquant et les immobilisations pour maintenance restent visibles jusqu’à leur résolution."
+            :title="
+                seesWholeQueue ? 'Incidents et maintenance' : 'Mes incidents'
+            "
+            :description="
+                seesWholeQueue
+                    ? 'Les dommages, le matériel manquant et les immobilisations pour maintenance restent visibles jusqu’à leur résolution.'
+                    : 'Les incidents dont vous êtes responsable. Les responsables de la station les font avancer et les résolvent.'
+            "
         >
-            <template #actions>
-                <Button as-child variant="outline" class="min-h-11 sm:min-h-9">
+            <template v-if="seesWholeQueue" #actions>
+                <Button as-child variant="outline">
                     <Link :href="maintenanceIndex()">
                         <CalendarClock class="size-4" />Entretiens et plans
                     </Link>
                 </Button>
             </template>
         </PageHeader>
+
+        <p
+            v-if="seesWholeQueue"
+            class="bg-muted/50 text-muted-foreground rounded-lg p-3 text-sm"
+            data-test="issues-explainer"
+        >
+            <strong class="text-foreground">Incident</strong> : un problème
+            constaté sur un matériel (dommage, perte, panne ou entretien dû).
+            Chaque incident est un dossier que l’on assigne, suit et résout. La
+            page <strong class="text-foreground">Maintenance</strong> montre le
+            côté atelier : matériel immobilisé, entretiens à venir et plans
+            préventifs.
+        </p>
 
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div
@@ -173,6 +211,18 @@ function isOutOfService(equipment: IssueEquipment): boolean {
                     @click="filter({ status: option.value })"
                 >
                     {{ option.label }}
+                </Button>
+                <Button
+                    v-if="seesWholeQueue"
+                    type="button"
+                    size="sm"
+                    :variant="assigned === 'me' ? 'default' : 'outline'"
+                    :aria-pressed="assigned === 'me'"
+                    @click="
+                        filter({ assigned: assigned === 'me' ? null : 'me' })
+                    "
+                >
+                    <UserRound class="size-4" />Assignés à moi
                 </Button>
             </div>
             <NativeSelect
@@ -345,6 +395,20 @@ function isOutOfService(equipment: IssueEquipment): boolean {
                     </div>
                 </div>
 
+                <p
+                    v-if="issue.assignees.length"
+                    class="mt-3 flex flex-wrap items-center gap-1.5 text-sm"
+                >
+                    <UserRound
+                        class="text-muted-foreground size-4"
+                        aria-hidden="true"
+                    />
+                    <span class="text-muted-foreground">Responsables :</span>
+                    <span class="font-medium">{{
+                        issue.assignees.map((user) => user.name).join(', ')
+                    }}</span>
+                </p>
+
                 <div v-if="issue.condition_report" class="mt-4">
                     <ConditionReportHistory
                         :reports="[issue.condition_report]"
@@ -359,15 +423,23 @@ function isOutOfService(equipment: IssueEquipment): boolean {
                     class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t pt-4"
                 >
                     <p class="text-muted-foreground text-xs">
-                        Dates prévues, prestataire, coût et notes de suivi
-                        restent modifiables tant que l’incident est ouvert.
+                        Responsables, dates prévues, prestataire, coût et notes
+                        de suivi restent modifiables tant que l’incident est
+                        ouvert.
                     </p>
-                    <IssueDetailsDialog
-                        :issue="issue"
-                        :equipment-label="`${issue.equipment_item.asset_tag} · ${issue.equipment_item.name}`"
-                        :currency="currency"
-                        size="sm"
-                    />
+                    <div class="flex flex-wrap gap-2">
+                        <AssignIssueDialog
+                            :issue="issue"
+                            :members="members"
+                            :equipment-label="`${issue.equipment_item.asset_tag} · ${issue.equipment_item.name}`"
+                        />
+                        <IssueDetailsDialog
+                            :issue="issue"
+                            :equipment-label="`${issue.equipment_item.asset_tag} · ${issue.equipment_item.name}`"
+                            :currency="currency"
+                            size="sm"
+                        />
+                    </div>
                 </div>
 
                 <IssueResolutionForm
@@ -409,6 +481,24 @@ function isOutOfService(equipment: IssueEquipment): boolean {
                     <p class="whitespace-pre-line">
                         <strong>Résolution :</strong>
                         {{ issue.resolution_notes }}
+                    </p>
+                    <p v-if="issue.is_replaced" class="mt-1">
+                        <strong>Remplacé</strong>
+                        <template v-if="issue.replacement_equipment_item">
+                            par
+                            <Link
+                                :href="
+                                    equipmentShow(
+                                        issue.replacement_equipment_item.id,
+                                    )
+                                "
+                                class="text-primary font-mono text-xs underline-offset-2 hover:underline"
+                                >{{
+                                    issue.replacement_equipment_item.asset_tag
+                                }}</Link
+                            >
+                            · {{ issue.replacement_equipment_item.name }}
+                        </template>
                     </p>
                     <p
                         v-if="issue.resolved_at"
@@ -454,7 +544,12 @@ function isOutOfService(equipment: IssueEquipment): boolean {
             aria-label="Pagination des incidents"
             class="flex items-center justify-between gap-4"
         >
-            <Button v-if="issues.current_page > 1" variant="outline" as-child>
+            <Button
+                v-if="issues.current_page > 1"
+                variant="outline"
+                size="sm"
+                as-child
+            >
                 <Link :href="pageUrl(issues.current_page - 1)">Précédent</Link>
             </Button>
             <span v-else />
@@ -465,6 +560,7 @@ function isOutOfService(equipment: IssueEquipment): boolean {
             <Button
                 v-if="issues.current_page < issues.last_page"
                 variant="outline"
+                size="sm"
                 as-child
             >
                 <Link :href="pageUrl(issues.current_page + 1)">Suivant</Link>

@@ -91,15 +91,13 @@ function reservationLines(
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Véhicules"
                 description="Les véhicules de production se réservent avec toute leur dotation fixe et emportent le matériel des réservations qui y sont chargées."
             >
                 <template v-if="canCreate" #actions>
-                    <Button as-child class="min-h-11">
+                    <Button as-child>
                         <Link :href="VehicleController.create()">
                             <Plus data-icon="inline-start" />Nouveau véhicule
                         </Link>
@@ -116,8 +114,7 @@ function reservationLines(
                 <Button
                     type="button"
                     size="sm"
-                    class="min-h-11 shadow-none sm:min-h-9"
-                    :variant="filters.archived ? 'ghost' : 'secondary'"
+                    :variant="filters.archived ? 'ghost' : 'outline'"
                     :aria-pressed="!filters.archived"
                     @click="showArchived(false)"
                 >
@@ -126,8 +123,7 @@ function reservationLines(
                 <Button
                     type="button"
                     size="sm"
-                    class="min-h-11 shadow-none sm:min-h-9"
-                    :variant="filters.archived ? 'secondary' : 'ghost'"
+                    :variant="filters.archived ? 'outline' : 'ghost'"
                     :aria-pressed="filters.archived"
                     @click="showArchived(true)"
                 >
@@ -322,7 +318,7 @@ function reservationLines(
                 :icon="Truck"
             >
                 <template v-if="canCreate && !filters.archived" #actions>
-                    <Button as-child class="min-h-11">
+                    <Button as-child>
                         <Link :href="VehicleController.create()">
                             <Plus data-icon="inline-start" />Nouveau véhicule
                         </Link>

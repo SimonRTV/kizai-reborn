@@ -1,12 +1,15 @@
 <script setup lang="ts">
-defineProps<{ title: string; description?: string }>();
+withDefaults(
+    defineProps<{ title: string; description?: string; eyebrow?: string }>(),
+    { eyebrow: 'Espace de gestion' },
+);
 </script>
 
 <template>
     <header
         class="admin-page-header flex flex-col gap-5 border-b pb-7 sm:flex-row sm:items-end sm:justify-between"
     >
-        <div class="flex min-w-0 flex-col gap-3">
+        <div class="flex min-w-0 flex-col gap-3 sm:flex-1">
             <div
                 class="text-primary flex items-center gap-2 text-[10px] font-semibold tracking-[0.2em] uppercase"
             >
@@ -14,7 +17,7 @@ defineProps<{ title: string; description?: string }>();
                     class="bg-primary size-1.5 rounded-full"
                     aria-hidden="true"
                 />
-                Espace de gestion
+                {{ eyebrow }}
             </div>
             <div class="flex flex-wrap items-center gap-3">
                 <h1
@@ -32,7 +35,10 @@ defineProps<{ title: string; description?: string }>();
             </p>
             <slot name="meta" />
         </div>
-        <div v-if="$slots.actions" class="flex shrink-0 flex-wrap gap-2">
+        <div
+            v-if="$slots.actions"
+            class="flex flex-wrap gap-2 sm:max-w-1/2 sm:justify-end"
+        >
             <slot name="actions" />
         </div>
     </header>

@@ -245,12 +245,10 @@ function displayedStatus(item: CheckoutItem): string {
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 p-4 pb-28 md:p-6 md:pb-12 lg:p-8"
-    >
+    <div class="admin-page flex flex-1 flex-col pb-28 md:pb-12">
         <PageHeader title="Sortie de matériel">
             <template v-if="canPrintLabels" #actions>
-                <Button as-child variant="ghost" size="sm">
+                <Button as-child variant="outline">
                     <Link :href="qrLabelsIndex()"
                         ><Printer />Étiquettes QR</Link
                     >
@@ -331,9 +329,9 @@ function displayedStatus(item: CheckoutItem): string {
                         <template #trigger>
                             <Button
                                 type="button"
-                                variant="ghost"
+                                variant="outline"
+                                size="sm"
                                 :disabled="cartBusy"
-                                class="min-h-11"
                                 ><Trash2 />Vider</Button
                             >
                         </template>
@@ -360,7 +358,6 @@ function displayedStatus(item: CheckoutItem): string {
                             v-if="periodChanged"
                             type="submit"
                             variant="outline"
-                            class="min-h-11"
                             :disabled="cartBusy"
                             >Vérifier la disponibilité</Button
                         >
@@ -757,9 +754,7 @@ function displayedStatus(item: CheckoutItem): string {
                 <div
                     class="bg-background/95 fixed inset-x-0 bottom-0 z-20 border-t p-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0"
                 >
-                    <div
-                        class="mx-auto flex max-w-5xl items-center justify-between gap-3"
-                    >
+                    <div class="flex items-center justify-between gap-3">
                         <p class="text-muted-foreground text-sm">
                             {{ cart.available_count }}
                             {{
@@ -771,11 +766,11 @@ function displayedStatus(item: CheckoutItem): string {
                         <Button
                             type="submit"
                             size="lg"
-                            class="min-h-12 flex-1 sm:flex-none"
+                            class="flex-1 sm:flex-none"
                             :disabled="processing || cartBusy || periodChanged"
                         >
                             <Spinner v-if="processing" />
-                            <PackageCheck v-else class="size-5" />
+                            <PackageCheck v-else class="size-4" />
                             {{
                                 canCheckoutImmediately
                                     ? 'Enregistrer la sortie'

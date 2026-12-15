@@ -5,18 +5,29 @@ import {
     CalendarClock,
     Check,
     CheckCircle2,
+    ClipboardCheck,
     Clapperboard,
     Download,
+    FileText,
+    History,
+    ListChecks,
     PackageCheck,
     Pencil,
     Repeat2,
+    ShieldCheck,
     Truck,
+    Undo2,
     X,
 } from '@lucide/vue';
-import { computed, ref, watchEffect } from 'vue';
+import { useEventListener } from '@vueuse/core';
+import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui';
+import { computed, nextTick, onMounted, ref, watchEffect } from 'vue';
 import { show as equipmentShow } from '@/actions/App/Http/Controllers/EquipmentItemController';
 import { show as productionShow } from '@/actions/App/Http/Controllers/ProductionController';
-import { reservation as manifestExport } from '@/actions/App/Http/Controllers/ProductionManifestController';
+import {
+    reservation as manifestExport,
+    reservationPdf as manifestPdfExport,
+} from '@/actions/App/Http/Controllers/ProductionManifestController';
 import {
     approve,
     reject,
@@ -119,6 +130,78 @@ const showsInspection = computed(
     () =>
         props.permissions.acceptReturn && hasItemWithStatus('return_reported'),
 );
+const reservationTabs = computed(() =>
+    [
+        {
+            value: 'manifest',
+            label: 'Manifeste',
+            icon: ListChecks,
+            visible: true,
+        },
+        {
+            value: 'handover',
+            label: 'Remise',
+            icon: ShieldCheck,
+            visible: showsHandover.value,
+        },
+        {
+            value: 'return-report',
+            label: 'Retour',
+            icon: Undo2,
+            visible: showsReturn.value,
+        },
+        {
+            value: 'inspection',
+            label: 'Inspection',
+            icon: ClipboardCheck,
+            visible: showsInspection.value,
+        },
+        {
+            value: 'reports',
+            label: 'Constats',
+            icon: History,
+            visible: !!props.reservation.condition_reports?.length,
+        },
+    ].filter((tab) => tab.visible),
+);
+
+const selectedTab = ref('');
+const activeTab = computed(() => {
+    if (reservationTabs.value.some((tab) => tab.value === selectedTab.value)) {
+        return selectedTab.value;
+    }
+    if (showsReturn.value) {
+        return 'return-report';
+    }
+    return showsInspection.value ? 'inspection' : 'manifest';
+});
+
+function selectTab(value: string | number): void {
+    if (activeTab.value === value) {
+        return;
+    }
+
+    selectedTab.value = String(value);
+    window.history.replaceState(window.history.state, '', `#${value}`);
+
+    const tabs = document.getElementById('reservation-tabs');
+    if (tabs && tabs.getBoundingClientRect().top < 0) {
+        tabs.scrollIntoView();
+    }
+}
+
+async function openLinkedTab(): Promise<void> {
+    const hash = window.location.hash.slice(1);
+    selectedTab.value = hash;
+    if (hash && activeTab.value === hash) {
+        await nextTick();
+        document.getElementById(hash)?.scrollIntoView();
+    }
+}
+
+onMounted(openLinkedTab);
+useEventListener('hashchange', openLinkedTab);
+
 const canCancel = computed(() => props.permissions.cancel);
 /** Crews report a fault on the equipment they have in hand, without leaving the reservation. */
 const page = usePage();
@@ -188,9 +271,7 @@ function formatDate(value: string): string {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 :title="reservation.title"
                 :description="`${reservation.destination} · ${reservation.responsible_user?.name ?? 'Non attribué'}`"
@@ -199,15 +280,6 @@ function formatDate(value: string): string {
                     <StatusBadge :value="reservation.status" />
                 </template>
                 <template #actions>
-                    <Button v-if="canPrepare" as-child>
-                        <Link :href="packingShow(reservation)">
-                            <PackageCheck data-icon="inline-start" />{{
-                                reservation.vehicle
-                                    ? 'Contrôler le chargement'
-                                    : 'Préparer la remise'
-                            }}
-                        </Link>
-                    </Button>
                     <Button
                         v-if="permissions.repeat"
                         as-child
@@ -236,6 +308,51 @@ function formatDate(value: string): string {
                         <Link :href="edit(reservation)">
                             <Pencil data-icon="inline-start" />Modifier
                         </Link>
+                    </Button>
+                    <Button
+                        v-if="canPrepare"
+                        as-child
+                        :variant="
+                            showsHandover || showsReturn || showsInspection
+                                ? 'outline'
+                                : 'default'
+                        "
+                    >
+                        <Link :href="packingShow(reservation)">
+                            <PackageCheck data-icon="inline-start" />{{
+                                reservation.vehicle
+                                    ? 'Contrôler le chargement'
+                                    : 'Préparer la remise'
+                            }}
+                        </Link>
+                    </Button>
+                    <Button
+                        v-if="showsInspection"
+                        as-child
+                        :variant="
+                            showsHandover || showsReturn ? 'outline' : 'default'
+                        "
+                    >
+                        <a href="#inspection">
+                            <ClipboardCheck data-icon="inline-start" />Inspecter
+                            le retour
+                        </a>
+                    </Button>
+                    <Button
+                        v-if="showsReturn"
+                        as-child
+                        :variant="showsHandover ? 'outline' : 'default'"
+                    >
+                        <a href="#return-report">
+                            <Undo2 data-icon="inline-start" />Enregistrer le
+                            retour
+                        </a>
+                    </Button>
+                    <Button v-if="showsHandover" as-child>
+                        <a href="#handover">
+                            <ShieldCheck data-icon="inline-start" />Remettre le
+                            matériel
+                        </a>
                     </Button>
                 </template>
             </PageHeader>
@@ -274,7 +391,8 @@ function formatDate(value: string): string {
                 <Button
                     v-if="permissions.extend"
                     type="button"
-                    class="min-h-11 shrink-0"
+                    variant="outline"
+                    class="shrink-0"
                     @click="extendOpen = true"
                 >
                     <CalendarClock data-icon="inline-start" />Prolonger
@@ -605,97 +723,206 @@ function formatDate(value: string): string {
                 </div>
             </section>
 
-            <section
-                class="bg-card overflow-hidden rounded-xl border shadow-sm"
+            <TabsRoot
+                id="reservation-tabs"
+                :model-value="activeTab"
+                :unmount-on-hide="false"
+                class="grid min-w-0 grid-cols-1 gap-4"
+                @update:model-value="selectTab"
             >
-                <div
-                    class="flex flex-wrap items-start justify-between gap-3 border-b p-5"
+                <TabsList
+                    v-if="reservationTabs.length > 1"
+                    aria-label="Sections de la réservation"
+                    class="bg-card sticky top-0 z-20 flex flex-wrap gap-1 rounded-xl border p-1 shadow-sm"
                 >
-                    <div class="min-w-0">
-                        <h2 class="font-semibold">Manifeste du matériel</h2>
-                        <p class="text-muted-foreground mt-1 text-xs">
-                            Chaque ligne conserve son propre état de garde, y
-                            compris lors des remises partielles.
-                        </p>
-                        <p v-if="totals" class="mt-2 text-sm">
-                            Valeur de remplacement :
-                            <strong>{{ totalReplacementValue }}</strong>
-                            <span
-                                v-if="totals.without_value"
-                                class="text-muted-foreground text-xs"
-                            >
-                                ({{ totals.without_value }} élément(s) sans
-                                valeur renseignée)
-                            </span>
-                        </p>
-                    </div>
-                    <Button as-child variant="outline" class="min-h-11">
-                        <a :href="manifestExport.url(reservation.id)">
-                            <Download data-icon="inline-start" />Exporter le
-                            manifeste (CSV)
-                        </a>
-                    </Button>
-                </div>
-                <div class="divide-y">
-                    <div
-                        v-for="item in reservation.items"
-                        :key="item.id"
-                        class="flex items-center justify-between gap-3 p-4"
+                    <TabsTrigger
+                        v-for="tab in reservationTabs"
+                        :key="tab.value"
+                        :value="tab.value"
+                        class="text-muted-foreground hover:bg-muted focus-visible:ring-ring data-[state=active]:bg-primary data-[state=active]:text-primary-foreground flex min-h-10 flex-1 cursor-pointer items-center justify-center gap-2 rounded-lg px-2 text-sm font-medium focus-visible:ring-2"
                     >
-                        <Link
-                            :href="equipmentShow(item.equipment_item)"
-                            class="min-w-0"
+                        <component
+                            :is="tab.icon"
+                            aria-hidden="true"
+                            class="hidden size-4 sm:block"
+                        />
+                        {{ tab.label }}
+                    </TabsTrigger>
+                </TabsList>
+                <TabsContent value="manifest">
+                    <section
+                        id="manifest"
+                        class="bg-card scroll-mt-24 overflow-hidden rounded-xl border shadow-sm"
+                    >
+                        <div
+                            class="flex flex-wrap items-start justify-between gap-3 border-b p-5"
                         >
-                            <p
-                                class="text-primary font-mono text-xs font-semibold"
+                            <div class="min-w-0">
+                                <h2 class="font-semibold">
+                                    Manifeste du matériel
+                                </h2>
+                                <p class="text-muted-foreground mt-1 text-xs">
+                                    Chaque ligne conserve son propre état de
+                                    garde, y compris lors des remises
+                                    partielles.
+                                </p>
+                                <p v-if="totals" class="mt-2 text-sm">
+                                    Valeur de remplacement :
+                                    <strong>{{ totalReplacementValue }}</strong>
+                                    <span
+                                        v-if="totals.without_value"
+                                        class="text-muted-foreground text-xs"
+                                    >
+                                        ({{ totals.without_value }} élément(s)
+                                        sans valeur renseignée)
+                                    </span>
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap gap-2">
+                                <Button as-child variant="outline" size="sm">
+                                    <a
+                                        :href="
+                                            manifestPdfExport.url(
+                                                reservation.id,
+                                            )
+                                        "
+                                    >
+                                        <FileText
+                                            data-icon="inline-start"
+                                        />Exporter le manifeste (PDF)
+                                    </a>
+                                </Button>
+                                <Button as-child variant="outline" size="sm">
+                                    <a
+                                        :href="
+                                            manifestExport.url(reservation.id)
+                                        "
+                                    >
+                                        <Download
+                                            data-icon="inline-start"
+                                        />Exporter le manifeste (CSV)
+                                    </a>
+                                </Button>
+                            </div>
+                        </div>
+                        <div class="divide-y">
+                            <div
+                                v-for="item in reservation.items"
+                                :key="item.id"
+                                class="flex items-center justify-between gap-3 p-4"
                             >
-                                {{ item.equipment_item.asset_tag }}
+                                <Link
+                                    :href="equipmentShow(item.equipment_item)"
+                                    class="min-w-0"
+                                >
+                                    <p
+                                        class="text-primary font-mono text-xs font-semibold"
+                                    >
+                                        {{ item.equipment_item.asset_tag }}
+                                    </p>
+                                    <p class="truncate font-medium">
+                                        {{ item.equipment_item.name }}
+                                    </p>
+                                    <p class="text-muted-foreground text-xs">
+                                        {{
+                                            item.source_kit_name ??
+                                            item.equipment_item.category
+                                                ?.name ??
+                                            'Élément individuel'
+                                        }}
+                                        ·
+                                        {{
+                                            item.equipment_item.current_location
+                                                ?.name ?? 'Aucun emplacement'
+                                        }}
+                                    </p>
+                                    <p
+                                        v-if="
+                                            item.status === 'not_issued' &&
+                                            item.not_issued_reason
+                                        "
+                                        class="text-kizai-terracotta mt-1 text-xs whitespace-pre-line"
+                                    >
+                                        Non remis : {{ item.not_issued_reason }}
+                                    </p>
+                                </Link>
+                                <div
+                                    class="flex shrink-0 flex-col items-end gap-1"
+                                >
+                                    <StatusBadge :value="item.status" />
+                                    <span
+                                        v-if="item.prepared_at"
+                                        class="text-primary flex items-center gap-1 text-[11px]"
+                                    >
+                                        <CheckCircle2 class="size-3.5" />Préparé
+                                    </span>
+                                    <ReportIssueDialog
+                                        v-if="
+                                            canReportIssues &&
+                                            item.status === 'issued'
+                                        "
+                                        :equipment-item="item.equipment_item"
+                                        size="sm"
+                                        variant="outline"
+                                    />
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </TabsContent>
+                <TabsContent v-if="showsHandover" value="handover">
+                    <ReservationHandoverPanel
+                        id="handover"
+                        class="scroll-mt-24"
+                        :reservation="reservation"
+                        :locations="locations"
+                        :timezone="timezone"
+                    />
+                </TabsContent>
+                <TabsContent v-if="showsReturn" value="return-report">
+                    <ReservationReturnPanel
+                        class="scroll-mt-24"
+                        :key="reservation.id"
+                        :active="activeTab === 'return-report'"
+                        :initial-equipment-id="returnEquipmentId"
+                        :reservation="reservation"
+                        :locations="locations"
+                        :timezone="timezone"
+                    />
+                </TabsContent>
+                <TabsContent v-if="showsInspection" value="inspection">
+                    <ReservationInspectionPanel
+                        id="inspection"
+                        class="scroll-mt-24"
+                        :reservation="reservation"
+                        :locations="locations"
+                        :timezone="timezone"
+                    />
+                </TabsContent>
+                <TabsContent
+                    v-if="reservation.condition_reports?.length"
+                    value="reports"
+                >
+                    <section
+                        id="reports"
+                        class="bg-card scroll-mt-24 overflow-hidden rounded-xl border shadow-sm"
+                    >
+                        <div class="border-b p-5">
+                            <h2 class="font-semibold">Constats d’état</h2>
+                            <p class="text-muted-foreground mt-1 text-xs">
+                                État, notes et preuves enregistrés à chaque
+                                remise, retour et inspection.
                             </p>
-                            <p class="truncate font-medium">
-                                {{ item.equipment_item.name }}
-                            </p>
-                            <p class="text-muted-foreground text-xs">
-                                {{
-                                    item.source_kit_name ??
-                                    item.equipment_item.category?.name ??
-                                    'Élément individuel'
-                                }}
-                                ·
-                                {{
-                                    item.equipment_item.current_location
-                                        ?.name ?? 'Aucun emplacement'
-                                }}
-                            </p>
-                            <p
-                                v-if="
-                                    item.status === 'not_issued' &&
-                                    item.not_issued_reason
-                                "
-                                class="text-kizai-terracotta mt-1 text-xs whitespace-pre-line"
-                            >
-                                Non remis : {{ item.not_issued_reason }}
-                            </p>
-                        </Link>
-                        <div class="flex shrink-0 flex-col items-end gap-1">
-                            <StatusBadge :value="item.status" />
-                            <span
-                                v-if="item.prepared_at"
-                                class="text-primary flex items-center gap-1 text-[11px]"
-                            >
-                                <CheckCircle2 class="size-3.5" />Préparé
-                            </span>
-                            <ReportIssueDialog
-                                v-if="
-                                    canReportIssues && item.status === 'issued'
-                                "
-                                :equipment-item="item.equipment_item"
-                                size="sm"
-                                variant="ghost"
+                        </div>
+                        <div class="p-4 md:p-5">
+                            <ConditionReportHistory
+                                :reports="reservation.condition_reports"
+                                :timezone="timezone"
                             />
                         </div>
-                    </div>
-                </div>
-            </section>
+                    </section>
+                </TabsContent>
+            </TabsRoot>
 
             <section
                 v-if="permissions.approve && reservation.status === 'requested'"
@@ -720,7 +947,7 @@ function formatDate(value: string): string {
                     />
                     <Button
                         type="submit"
-                        class="h-auto min-h-9 whitespace-normal"
+                        class="h-auto whitespace-normal"
                         :disabled="processing"
                     >
                         <Spinner v-if="processing" />
@@ -754,49 +981,6 @@ function formatDate(value: string): string {
                 </Form>
             </section>
 
-            <ReservationHandoverPanel
-                v-if="showsHandover"
-                id="handover"
-                :reservation="reservation"
-                :locations="locations"
-                :timezone="timezone"
-            />
-
-            <ReservationReturnPanel
-                v-if="showsReturn"
-                :key="reservation.id"
-                :initial-equipment-id="returnEquipmentId"
-                :reservation="reservation"
-                :locations="locations"
-                :timezone="timezone"
-            />
-
-            <ReservationInspectionPanel
-                v-if="showsInspection"
-                :reservation="reservation"
-                :locations="locations"
-                :timezone="timezone"
-            />
-
-            <section
-                v-if="reservation.condition_reports?.length"
-                class="bg-card overflow-hidden rounded-xl border shadow-sm"
-            >
-                <div class="border-b p-5">
-                    <h2 class="font-semibold">Constats d’état</h2>
-                    <p class="text-muted-foreground mt-1 text-xs">
-                        État, notes et preuves enregistrés à chaque remise,
-                        retour et inspection.
-                    </p>
-                </div>
-                <div class="p-4 md:p-5">
-                    <ConditionReportHistory
-                        :reports="reservation.condition_reports"
-                        :timezone="timezone"
-                    />
-                </div>
-            </section>
-
             <section v-if="canCancel" class="border-t pt-4">
                 <ConfirmationAction
                     v-model:open="cancelOpen"
@@ -809,11 +993,7 @@ function formatDate(value: string): string {
                     @confirm="cancelReservation"
                 >
                     <template #trigger>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            class="text-kizai-terracotta"
-                        >
+                        <Button type="button" variant="outline">
                             Annuler la réservation
                         </Button>
                     </template>

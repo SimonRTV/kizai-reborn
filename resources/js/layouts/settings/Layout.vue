@@ -78,9 +78,7 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-[1400px] flex-col gap-8 p-5 md:p-8 lg:p-10"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader title="Paramètres" />
         <div
             class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:gap-10"
@@ -102,7 +100,7 @@ const { isCurrentOrParentUrl } = useCurrentUrl();
                         v-for="item in sidebarNavItems"
                         :key="toUrl(item.href)"
                         variant="ghost"
-                        class="admin-settings-link h-auto min-h-11 w-full justify-between px-3 py-3 text-left text-sm whitespace-normal"
+                        class="admin-settings-link h-auto w-full justify-between text-left whitespace-normal"
                         as-child
                     >
                         <Link

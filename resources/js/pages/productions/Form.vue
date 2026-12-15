@@ -119,9 +119,7 @@ function alignEnd(): void {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 :title="
                     production
@@ -131,7 +129,7 @@ function alignEnd(): void {
                 description="Un tournage ou une émission : ses dates, son lieu, son équipe. Les réservations de matériel s’y rattachent ensuite."
             >
                 <template #actions>
-                    <Button as-child variant="outline" class="min-h-11">
+                    <Button as-child variant="outline">
                         <Link
                             :href="production ? show(production.id) : index()"
                         >
@@ -369,8 +367,9 @@ function alignEnd(): void {
                             </div>
                             <Button
                                 type="button"
-                                variant="ghost"
-                                class="text-kizai-terracotta min-h-11 justify-self-start sm:justify-self-end"
+                                variant="outline"
+                                size="sm"
+                                class="justify-self-start sm:justify-self-end"
                                 :aria-label="`Retirer ${memberNames.get(row.user_id) ?? 'ce membre'} de l’équipe`"
                                 @click="removeCrewMember(row.user_id)"
                             >
@@ -419,7 +418,6 @@ function alignEnd(): void {
                         <Button
                             type="button"
                             variant="outline"
-                            class="min-h-11"
                             :disabled="memberToAdd === ''"
                             @click="addCrewMember"
                         >
@@ -433,16 +431,12 @@ function alignEnd(): void {
                 <div
                     class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
                 >
-                    <Button as-child variant="outline" class="min-h-11">
+                    <Button as-child variant="outline">
                         <Link :href="production ? show(production.id) : index()"
                             >Annuler</Link
                         >
                     </Button>
-                    <Button
-                        type="submit"
-                        class="min-h-11"
-                        :disabled="processing"
-                    >
+                    <Button type="submit" :disabled="processing">
                         <Spinner v-if="processing" />
                         <Save v-else data-icon="inline-start" />
                         {{

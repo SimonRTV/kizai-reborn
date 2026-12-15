@@ -52,9 +52,7 @@ const hasFilters = computed(() =>
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader
             title="Registre immuable"
             description="La numérotation à l’échelle de la station permet de reconstituer chaque changement opérationnel."
@@ -123,8 +121,10 @@ const hasFilters = computed(() =>
                 <InputError :message="errors.to" />
             </div>
             <div class="flex gap-2">
-                <Button type="submit">Filtrer la chronologie</Button>
-                <Button v-if="hasFilters" as-child variant="ghost">
+                <Button type="submit" variant="outline"
+                    >Filtrer la chronologie</Button
+                >
+                <Button v-if="hasFilters" as-child variant="outline">
                     <Link :href="index()">Réinitialiser</Link>
                 </Button>
             </div>

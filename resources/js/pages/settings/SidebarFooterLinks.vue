@@ -121,7 +121,7 @@ function reset(): void {
                 :icon="Link2"
             >
                 <template #actions>
-                    <Button type="button" variant="outline" @click="addLink">
+                    <Button type="button" @click="addLink">
                         <Plus data-icon="inline-start" />
                         Ajouter un lien
                     </Button>

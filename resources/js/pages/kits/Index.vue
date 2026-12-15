@@ -25,11 +25,11 @@ import {
 } from '@/components/application';
 import CartToggleButton from '@/components/checkouts/CartToggleButton.vue';
 import CheckoutCartBar from '@/components/checkouts/CheckoutCartBar.vue';
+import KitPreviewPopover from '@/components/kits/KitPreviewPopover.vue';
 import KitFormDialog from '@/components/kits/KitFormDialog.vue';
 import type { KitMemberOption } from '@/components/kits/types';
 import CatalogImage from '@/components/material/CatalogImage.vue';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { leftOutFittedItemLabel } from '@/components/vehicles/vehicleLabels';
@@ -146,6 +146,39 @@ function isKitAvailable(kit: Kit): boolean {
         : kit.equipment_items.some(isMemberAvailable);
 }
 
+/** Warning shown when a van's fitted items stay at the depot; `null` when the kit leaves complete. */
+function leftOutLabel(kit: Kit): string | null {
+    if (kit.archived_at || !kit.left_out_fitted_items?.length) {
+        return null;
+    }
+
+    return `Dotation incomplète : ${kit.left_out_fitted_items
+        .map(leftOutFittedItemLabel)
+        .join(', ')} — le véhicule partira sans.`;
+}
+
+/** The single summary line of a card: the archive date for an archived kit, its description otherwise. */
+function summaryLabel(kit: Kit): string {
+    if (kit.archived_at) {
+        return `Archivé le ${archivedDateFormatter.format(new Date(kit.archived_at))}`;
+    }
+
+    return kit.description || 'Aucune description';
+}
+
+/** Full wording behind the summary line, shown on hover since the line itself is truncated. */
+function summaryTitle(kit: Kit): string {
+    if (kit.archived_at && kit.vehicle) {
+        return `Dotation fixe archivée avec le véhicule ${kit.vehicle.plate} : elle revient en restaurant le véhicule.`;
+    }
+
+    if (kit.archived_at) {
+        return 'Kit archivé : son identifiant reste réservé. La restauration lui rend ses anciens éléments encore libres.';
+    }
+
+    return summaryLabel(kit);
+}
+
 function restore(kit: Kit): void {
     router.post(
         KitController.restore(kit.id),
@@ -194,9 +227,7 @@ function archive(kit: Kit): void {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 p-4 pb-24 md:p-6 md:pb-24 lg:p-8 lg:pb-24"
-        >
+        <main class="admin-page flex flex-1 flex-col pb-24">
             <PageHeader
                 title="Kits de matériel"
                 description="Réservez les valises physiques comme une unité tout en vérifiant chaque élément individuellement."
@@ -238,8 +269,7 @@ function archive(kit: Kit): void {
                 <Button
                     type="button"
                     size="sm"
-                    class="min-h-11 shadow-none sm:min-h-9"
-                    :variant="props.filters.archived ? 'ghost' : 'secondary'"
+                    :variant="props.filters.archived ? 'ghost' : 'outline'"
                     :aria-pressed="!props.filters.archived"
                     @click="showArchived(false)"
                 >
@@ -248,8 +278,7 @@ function archive(kit: Kit): void {
                 <Button
                     type="button"
                     size="sm"
-                    class="min-h-11 shadow-none sm:min-h-9"
-                    :variant="props.filters.archived ? 'secondary' : 'ghost'"
+                    :variant="props.filters.archived ? 'outline' : 'ghost'"
                     :aria-pressed="props.filters.archived"
                     @click="showArchived(true)"
                 >
@@ -281,22 +310,22 @@ function archive(kit: Kit): void {
 
             <div
                 v-if="kits.length"
-                class="grid grid-cols-1 gap-4 lg:grid-cols-2"
+                class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
             >
                 <article
                     v-for="kit in kits"
                     :key="kit.id"
-                    class="admin-panel bg-card flex flex-col overflow-hidden rounded-xl border shadow-sm"
+                    class="group bg-card hover:border-kizai-soft-jade overflow-hidden rounded-xl border shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                     :class="
                         kitIdsInCart.has(kit.id)
                             ? 'border-primary ring-primary/15 ring-2'
                             : ''
                     "
                 >
-                    <div class="flex items-center gap-4 p-5 pb-0">
+                    <div class="flex items-center gap-3 p-3">
                         <Link
                             :href="KitController.show(kit.id)"
-                            class="block w-24 shrink-0"
+                            class="block w-14 shrink-0"
                             tabindex="-1"
                         >
                             <CatalogImage
@@ -306,195 +335,201 @@ function archive(kit: Kit): void {
                                 class="w-full rounded-lg border"
                             />
                         </Link>
-                        <div class="min-w-0 wrap-anywhere">
-                            <p
-                                class="text-primary font-mono text-xs font-semibold"
-                            >
-                                {{ kit.asset_tag }}
-                            </p>
-                            <h2 class="mt-1 text-lg font-semibold">
-                                <Link
-                                    :href="KitController.show(kit.id)"
-                                    class="hover:text-primary"
+                        <div class="min-w-0 flex-1">
+                            <div class="flex h-4 items-center gap-2">
+                                <p
+                                    class="text-primary min-w-0 flex-1 truncate font-mono text-xs font-semibold tracking-wider"
                                 >
+                                    {{ kit.asset_tag }}
+                                </p>
+                                <span
+                                    v-if="leftOutLabel(kit)"
+                                    class="text-kizai-mustard shrink-0"
+                                    :title="leftOutLabel(kit) ?? undefined"
+                                >
+                                    <CircleAlert
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="sr-only">{{
+                                        leftOutLabel(kit)
+                                    }}</span>
+                                </span>
+                                <span
+                                    v-if="kit.is_indivisible"
+                                    class="text-muted-foreground shrink-0"
+                                    title="Indivisible : son contenu ne peut pas être réservé séparément."
+                                >
+                                    <Lock class="size-4" aria-hidden="true" />
+                                    <span class="sr-only">Indivisible</span>
+                                </span>
+                                <span
+                                    v-if="kit.vehicle"
+                                    class="text-muted-foreground shrink-0"
+                                    :title="`Dotation ${kit.vehicle.plate}`"
+                                >
+                                    <Truck class="size-4" aria-hidden="true" />
+                                    <span class="sr-only"
+                                        >Dotation {{ kit.vehicle.plate }}</span
+                                    >
+                                </span>
+                            </div>
+                            <h2
+                                class="group-hover:text-primary mt-0.5 truncate text-sm font-semibold"
+                                :title="kit.name"
+                            >
+                                <Link :href="KitController.show(kit.id)">
                                     {{ kit.name }}
                                 </Link>
                             </h2>
-                            <p class="text-muted-foreground mt-1 text-sm">
+                            <p
+                                class="text-muted-foreground truncate text-xs"
+                                :title="
+                                    kit.home_location?.name ??
+                                    'Aucun emplacement habituel'
+                                "
+                            >
                                 {{
                                     kit.home_location?.name ??
                                     'Aucun emplacement habituel'
                                 }}
                             </p>
-                            <div
-                                v-if="
-                                    kit.is_indivisible ||
-                                    kit.vehicle ||
-                                    kit.archived_at
-                                "
-                                class="mt-2 flex flex-wrap gap-1.5"
-                            >
-                                <Badge
-                                    v-if="kit.is_indivisible"
-                                    variant="secondary"
-                                    title="Son contenu ne peut pas être réservé séparément."
-                                >
-                                    <Lock aria-hidden="true" />Indivisible
-                                </Badge>
-                                <Badge v-if="kit.vehicle" variant="outline">
-                                    <Truck aria-hidden="true" />Dotation
-                                    {{ kit.vehicle.plate }}
-                                </Badge>
-                                <Badge v-if="kit.archived_at" variant="outline">
-                                    Archivé le
-                                    {{
-                                        archivedDateFormatter.format(
-                                            new Date(kit.archived_at),
-                                        )
-                                    }}
-                                </Badge>
-                            </div>
                         </div>
                     </div>
                     <p
-                        v-if="kit.description"
-                        class="text-muted-foreground mt-4 px-5 text-sm wrap-anywhere"
+                        class="text-muted-foreground truncate px-3 text-xs"
+                        :title="summaryTitle(kit)"
                     >
-                        {{ kit.description }}
+                        {{ summaryLabel(kit) }}
                     </p>
-                    <ul
-                        class="mt-4 flex flex-wrap gap-2 px-5"
-                        aria-label="Éléments du kit"
-                    >
-                        <li v-for="item in kit.equipment_items" :key="item.id">
-                            <Link
-                                :href="equipmentShow(item.id)"
-                                class="bg-muted/50 hover:border-primary inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs"
-                            >
-                                <span class="text-primary font-mono">{{
-                                    item.asset_tag
-                                }}</span>
-                                {{ item.name }}
-                            </Link>
-                        </li>
-                    </ul>
-                    <p
-                        v-if="
-                            !kit.archived_at &&
-                            kit.left_out_fitted_items?.length
-                        "
-                        class="text-kizai-mustard mt-4 flex items-start gap-2 px-5 text-sm"
-                    >
-                        <CircleAlert
-                            class="mt-0.5 size-4 shrink-0"
-                            aria-hidden="true"
-                        />
-                        <span class="min-w-0 wrap-anywhere">
-                            Dotation incomplète :
-                            {{
-                                kit.left_out_fitted_items
-                                    .map(leftOutFittedItemLabel)
-                                    .join(', ')
-                            }}
-                            — le véhicule partira sans.
+                    <div class="flex h-11 items-center gap-2 px-3">
+                        <span
+                            class="text-muted-foreground flex shrink-0 items-center gap-1 text-xs font-medium"
+                        >
+                            <Boxes class="size-3.5" aria-hidden="true" />
+                            {{ kit.equipment_items.length }}
+                            <span class="sr-only">élément(s)</span>
                         </span>
-                    </p>
-                    <p
-                        v-if="kit.archived_at && kit.vehicle"
-                        class="text-muted-foreground mt-4 px-5 text-sm"
+                        <ul
+                            class="flex min-w-0 flex-1 gap-1.5 overflow-hidden mask-r-from-85%"
+                            aria-label="Éléments du kit"
+                        >
+                            <li
+                                v-for="item in kit.equipment_items"
+                                :key="item.id"
+                                class="shrink-0"
+                            >
+                                <Link
+                                    :href="equipmentShow(item.id)"
+                                    class="bg-muted/50 hover:border-primary inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs whitespace-nowrap"
+                                >
+                                    <span class="text-primary font-mono">{{
+                                        item.asset_tag
+                                    }}</span>
+                                    {{ item.name }}
+                                </Link>
+                            </li>
+                        </ul>
+                    </div>
+                    <div
+                        v-if="kit.archived_at"
+                        class="bg-muted/15 flex h-12 items-center gap-1.5 border-t p-2"
                     >
-                        Dotation fixe archivée avec le véhicule
-                        {{ kit.vehicle.plate }} : elle revient en restaurant le
-                        véhicule.
-                    </p>
-                    <p
-                        v-else-if="kit.archived_at"
-                        class="text-muted-foreground mt-4 px-5 text-sm"
-                    >
-                        Kit archivé : son identifiant reste réservé. La
-                        restauration lui rend ses anciens éléments encore
-                        libres.
-                    </p>
-                    <div v-if="kit.archived_at" class="mt-auto p-5">
                         <Button
                             v-if="canManage && !kit.vehicle"
                             type="button"
                             variant="outline"
-                            class="min-h-11"
+                            size="sm"
+                            class="min-w-0 flex-1"
                             :disabled="restoringKitId === kit.id"
                             @click="restore(kit)"
                         >
                             <ArchiveRestore data-icon="inline-start" />
                             Restaurer le kit
                         </Button>
-                    </div>
-                    <div v-else class="mt-auto grid gap-3 p-5">
-                        <CartToggleButton
-                            :item="kit"
-                            kind="kit"
-                            :in-cart="kitIdsInCart.has(kit.id)"
-                            :available="isKitAvailable(kit)"
-                            :requires-replacement="
-                                checkoutCart.requires_replacement
-                            "
-                        />
-                        <div
-                            v-if="canManage || canPrintLabels"
-                            class="flex flex-wrap gap-2"
+                        <p
+                            v-else
+                            class="text-muted-foreground min-w-0 flex-1 truncate px-1 text-xs"
                         >
-                            <Button
-                                v-if="canPrintLabels"
-                                as-child
-                                variant="outline"
+                            {{
+                                kit.vehicle
+                                    ? 'Revient en restaurant le véhicule'
+                                    : 'Kit archivé'
+                            }}
+                        </p>
+                        <KitPreviewPopover :kit="kit" />
+                    </div>
+                    <div
+                        v-else
+                        class="bg-muted/15 flex h-12 items-center gap-1.5 border-t p-2"
+                    >
+                        <div class="min-w-0 flex-1">
+                            <CartToggleButton
+                                :item="kit"
+                                kind="kit"
                                 size="sm"
-                            >
-                                <a
-                                    :href="
-                                        QrLabelController.print({
-                                            query: { kit_ids: [kit.id] },
-                                        }).url
-                                    "
-                                    target="_blank"
-                                    rel="noopener"
-                                >
-                                    <Printer data-icon="inline-start" />Imprimer
-                                    l’étiquette QR
-                                </a>
-                            </Button>
-                            <Button
-                                v-if="canManage"
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                @click="editedKit = kit"
-                            >
-                                <Pencil data-icon="inline-start" />Modifier le
-                                kit
-                            </Button>
-                            <ConfirmationAction
-                                v-if="canManage && !kit.vehicle"
-                                :open="archiveKitId === kit.id"
-                                title="Archiver ce kit ?"
-                                :description="`${kit.name} sera archivé, mais l’historique de son matériel sera conservé.`"
-                                confirm-label="Archiver le kit"
-                                pending-label="Archivage…"
-                                :processing="archiving"
-                                @update:open="setArchiveOpen(kit, $event)"
-                                @confirm="archive(kit)"
-                            >
-                                <template #trigger>
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="sm"
-                                        class="text-kizai-terracotta"
-                                    >
-                                        <Trash2 data-icon="inline-start" />
-                                        Archiver
-                                    </Button>
-                                </template>
-                            </ConfirmationAction>
+                                :in-cart="kitIdsInCart.has(kit.id)"
+                                :available="isKitAvailable(kit)"
+                                :requires-replacement="
+                                    checkoutCart.requires_replacement
+                                "
+                            />
                         </div>
+                        <KitPreviewPopover :kit="kit" />
+                        <Button
+                            v-if="canPrintLabels"
+                            as-child
+                            variant="outline"
+                            size="icon-sm"
+                        >
+                            <a
+                                :href="
+                                    QrLabelController.print({
+                                        query: { kit_ids: [kit.id] },
+                                    }).url
+                                "
+                                target="_blank"
+                                rel="noopener"
+                                title="Imprimer l’étiquette QR"
+                                :aria-label="`Imprimer l’étiquette QR de ${kit.asset_tag}`"
+                            >
+                                <Printer aria-hidden="true" />
+                            </a>
+                        </Button>
+                        <Button
+                            v-if="canManage"
+                            type="button"
+                            variant="outline"
+                            size="icon-sm"
+                            title="Modifier le kit"
+                            :aria-label="`Modifier ${kit.asset_tag}`"
+                            @click="editedKit = kit"
+                        >
+                            <Pencil aria-hidden="true" />
+                        </Button>
+                        <ConfirmationAction
+                            v-if="canManage && !kit.vehicle"
+                            :open="archiveKitId === kit.id"
+                            title="Archiver ce kit ?"
+                            :description="`${kit.name} sera archivé, mais l’historique de son matériel sera conservé.`"
+                            confirm-label="Archiver le kit"
+                            pending-label="Archivage…"
+                            :processing="archiving"
+                            @update:open="setArchiveOpen(kit, $event)"
+                            @confirm="archive(kit)"
+                        >
+                            <template #trigger>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="icon-sm"
+                                    title="Archiver"
+                                    :aria-label="`Archiver ${kit.asset_tag}`"
+                                >
+                                    <Trash2 aria-hidden="true" />
+                                </Button>
+                            </template>
+                        </ConfirmationAction>
                     </div>
                 </article>
             </div>

@@ -33,9 +33,7 @@ defineOptions({
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader title="Pages">
                 <template #actions>
                     <Button v-if="canViewTrash" variant="outline" as-child

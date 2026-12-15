@@ -432,6 +432,7 @@ function cancel(): void {
                         <Button
                             type="button"
                             variant="outline"
+                            size="sm"
                             :disabled="pageNumber <= 1 || busy"
                             @click="pageNumber--"
                             >Précédent</Button
@@ -440,6 +441,7 @@ function cancel(): void {
                         ><Button
                             type="button"
                             variant="outline"
+                            size="sm"
                             :disabled="pageNumber >= totalPages || busy"
                             @click="pageNumber++"
                             >Suivant</Button

@@ -14,7 +14,7 @@ usePoll(30000, { only: ['notifications'] });
             :href="index()"
             :aria-label="`Notifications : ${page.props.notifications.unreadCount} non lues`"
         >
-            <Bell class="size-5" />
+            <Bell class="size-4" />
             <span
                 v-if="page.props.notifications.unreadCount > 0"
                 class="bg-primary text-primary-foreground absolute -top-1 -right-1 flex min-w-5 items-center justify-center rounded-full px-1 text-[10px] leading-5 font-semibold"

@@ -47,7 +47,7 @@ function costValue(cents: number | null | undefined): string {
 <template>
     <AlertDialog v-model:open="open">
         <AlertDialogTrigger as-child>
-            <Button type="button" size="sm" class="min-h-11 sm:min-h-9">
+            <Button type="button" variant="outline" size="sm">
                 <CircleCheck class="size-4" />Marquer comme fait
             </Button>
         </AlertDialogTrigger>

@@ -221,6 +221,30 @@ class ImportantEventNotifier
     }
 
     /**
+     * Tell members they were made responsible for an issue (the repair or its follow-up).
+     *
+     * @param  Collection<int, User>  $assignees
+     */
+    public function equipmentIssueAssigned(EquipmentIssue $issue, Collection $assignees, User $actor): void
+    {
+        $issue->loadMissing(['station', 'equipmentItem']);
+
+        $this->send(
+            $this->participants($issue->station, $assignees->all(), $actor),
+            'equipment',
+            $issue->station,
+            'Incident assigné',
+            "{$actor->name} vous a assigné l’incident « {$issue->type->label()} » concernant {$issue->equipmentItem->asset_tag} · {$issue->equipmentItem->name}.",
+            route('issues.index', ['assigned' => 'me'], absolute: false),
+            [
+                'kind' => 'equipment_issue_assigned',
+                'issue_id' => $issue->id,
+                'equipment_item_id' => $issue->equipment_item_id,
+            ],
+        );
+    }
+
+    /**
      * Alias kept for the old service method name.
      */
     public function equipmentIssueResolved(EquipmentIssue $issue, User $actor): void

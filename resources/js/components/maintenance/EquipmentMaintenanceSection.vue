@@ -175,9 +175,8 @@ const isEmpty = computed(
                 <Button
                     v-if="maintenance.can_view_issues"
                     as-child
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    class="min-h-11 sm:min-h-9"
                 >
                     <Link :href="maintenanceIndex()">Page maintenance</Link>
                 </Button>
@@ -263,9 +262,8 @@ const isEmpty = computed(
                 <Button
                     v-if="maintenance.can_view_issues"
                     as-child
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
-                    class="min-h-11 sm:min-h-9"
                 >
                     <Link :href="issuesIndex({ query: { status: 'open' } })">
                         Ouvrir la file

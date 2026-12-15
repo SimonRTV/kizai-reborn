@@ -54,8 +54,7 @@ const types = [
                 type="button"
                 :variant="variant"
                 :size="size"
-                class="min-h-11"
-                :class="block ? 'w-full' : 'sm:min-h-9'"
+                :class="{ 'w-full': block }"
             >
                 <MessageSquareWarning class="size-4" />Signaler un problème
             </Button>
@@ -128,14 +127,10 @@ const types = [
                     />
                 </div>
                 <AlertDialogFooter>
-                    <AlertDialogCancel :disabled="processing" class="min-h-11">
+                    <AlertDialogCancel :disabled="processing">
                         Annuler
                     </AlertDialogCancel>
-                    <Button
-                        type="submit"
-                        class="min-h-11"
-                        :disabled="processing"
-                    >
+                    <Button type="submit" :disabled="processing">
                         <Spinner v-if="processing" />
                         <MessageSquareWarning v-else class="size-4" />Envoyer le
                         signalement

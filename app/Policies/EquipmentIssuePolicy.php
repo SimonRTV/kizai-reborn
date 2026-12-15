@@ -31,9 +31,25 @@ class EquipmentIssuePolicy
         return $user->can(self::VIEW) && $station !== null && $user->managesStation($station);
     }
 
+    /**
+     * Members who do not manage the station open the incident page limited to the incidents assigned to them.
+     */
+    public function viewAssigned(User $user): bool
+    {
+        return $user->can(self::VIEW) && $user->currentStation !== null;
+    }
+
+    /**
+     * Managers see every incident of their station; another member only the incidents assigned to them.
+     */
     public function view(User $user, EquipmentIssue $issue): bool
     {
-        return $user->can(self::VIEW) && $this->managesIssueStation($user, $issue);
+        if (! $user->can(self::VIEW)) {
+            return false;
+        }
+
+        return $this->managesIssueStation($user, $issue)
+            || ($user->current_station_id === $issue->station_id && $issue->assignees()->whereKey($user->id)->exists());
     }
 
     public function resolve(User $user, EquipmentIssue $issue): bool

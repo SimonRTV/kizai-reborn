@@ -24,7 +24,8 @@ import type {
  * Manager inspection of reported returns: final condition, storage location, availability and evidence.
  *
  * The location has no default on purpose: the manager confirms where the item is actually stored.
- * As on the server, it is required unless the item is missing, and a photo is only required when the
+ * As on the server, the note is optional only for an item in good condition that is not sent to maintenance
+ * (the note becomes the work order). The location is required unless the item is missing, and a photo is only required when the
  * accepted condition differs from the recorded one (never for a missing item).
  * Availability is optional; the server derives it from the condition when left empty.
  * The choices of every line are held in state keyed by line id so re-renders of the form never revert them.
@@ -80,6 +81,11 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
     for (const line of lines) {
         selected[line.id] = isSelected;
     }
+}
+
+/** Mirrors the server: a note unless the item is good and is not sent to maintenance. */
+function noteRequired(id: number): boolean {
+    return conditions[id] !== 'good' || dispositions[id] === 'maintenance';
 }
 </script>
 
@@ -207,13 +213,17 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
                         <label
                             :for="`inspection-${item.id}-notes`"
                             class="text-sm font-medium"
-                            >Note d’inspection</label
+                            >{{
+                                !noteRequired(item.id)
+                                    ? 'Note d’inspection (facultative)'
+                                    : 'Note d’inspection obligatoire'
+                            }}</label
                         >
                         <Input
                             :id="`inspection-${item.id}-notes`"
                             :disabled="!selected[item.id]"
                             :name="`items[${item.id}][notes]`"
-                            required
+                            :required="noteRequired(item.id)"
                             maxlength="2000"
                         />
                     </div>
@@ -256,7 +266,7 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
             <InputError :message="errors.items ?? errors.reservation" />
             <Button
                 type="submit"
-                class="h-auto min-h-9 justify-self-start whitespace-normal"
+                class="h-auto justify-self-start whitespace-normal"
                 :disabled="processing || selectedCount === 0"
             >
                 <Spinner v-if="processing" />

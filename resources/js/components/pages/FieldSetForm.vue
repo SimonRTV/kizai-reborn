@@ -114,7 +114,7 @@ function submit(): void {
                     <Button
                         type="button"
                         variant="ghost"
-                        size="icon"
+                        size="icon-sm"
                         :disabled="index === 0"
                         aria-label="Monter le champ"
                         @click="move(index, -1)"
@@ -122,7 +122,7 @@ function submit(): void {
                     ><Button
                         type="button"
                         variant="ghost"
-                        size="icon"
+                        size="icon-sm"
                         :disabled="index === form.fields.length - 1"
                         aria-label="Descendre le champ"
                         @click="move(index, 1)"
@@ -130,7 +130,7 @@ function submit(): void {
                     ><Button
                         type="button"
                         variant="ghost"
-                        size="icon"
+                        size="icon-sm"
                         :disabled="form.fields.length === 1"
                         aria-label="Retirer le champ"
                         @click="form.fields.splice(index, 1)"

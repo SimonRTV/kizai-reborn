@@ -5,9 +5,11 @@ namespace App\Http\Requests\Operations;
 use App\Actions\Issues\ResolveEquipmentIssue;
 use App\Enums\EquipmentCondition;
 use App\Enums\EquipmentCustodyStatus;
+use App\Enums\EquipmentIssueType;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Http\Requests\Operations\Concerns\HandlesWorkOrderFields;
 use App\Models\EquipmentIssue;
+use App\Models\EquipmentItem;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -48,6 +50,8 @@ class ResolveEquipmentIssueRequest extends FormRequest
                 Rule::exists('locations', 'id')->where('station_id', $this->user()?->current_station_id),
             ],
             'resolution_notes' => ['required', 'string', 'max:4000'],
+            'is_replaced' => ['sometimes', 'boolean'],
+            'replacement_asset_tag' => ['nullable', 'string', 'max:255'],
             ...$this->workOrderRules(),
         ];
     }
@@ -55,7 +59,10 @@ class ResolveEquipmentIssueRequest extends FormRequest
     /** @return array<string, string> */
     public function attributes(): array
     {
-        return $this->workOrderAttributes();
+        return [
+            ...$this->workOrderAttributes(),
+            'replacement_asset_tag' => 'matériel de remplacement',
+        ];
     }
 
     /** @return array<string, string> */
@@ -82,14 +89,60 @@ class ResolveEquipmentIssueRequest extends FormRequest
                     && in_array($condition, ResolveEquipmentIssue::OUT_OF_SERVICE_CONDITIONS, true)) {
                     $validator->errors()->add('condition', 'Un matériel remis en service ne peut pas rester manquant ou inutilisable.');
                 }
+
+                $this->validateReplacement($validator);
             },
         ];
     }
 
-    /** @return array{condition: string, lifecycle_status: string, location_id: int|null, resolution_notes: string, vendor: string|null, cost_cents: int|null} */
+    /**
+     * Only a lost item that leaves the inventory can be marked replaced; the replacement, when named, is another
+     * item of the same station found by its asset tag. A tag sent without « remplacé » ticked is ignored.
+     */
+    private function validateReplacement(Validator $validator): void
+    {
+        if (! $this->boolean('is_replaced')) {
+            return;
+        }
+
+        $issue = $this->route('equipment_issue');
+
+        if (! $issue instanceof EquipmentIssue
+            || $issue->type !== EquipmentIssueType::Missing
+            || $this->input('lifecycle_status') !== EquipmentLifecycleStatus::Retired->value) {
+            $validator->errors()->add('is_replaced', 'Seul un matériel perdu retiré de l’inventaire peut être marqué comme remplacé.');
+
+            return;
+        }
+
+        if ($this->filled('replacement_asset_tag') && $this->replacement() === null) {
+            $validator->errors()->add('replacement_asset_tag', 'Aucun autre matériel de la station ne porte ce numéro d’inventaire.');
+        }
+    }
+
+    private function replacement(): ?EquipmentItem
+    {
+        $issue = $this->route('equipment_issue');
+
+        if (! $issue instanceof EquipmentIssue || ! $this->boolean('is_replaced') || ! $this->filled('replacement_asset_tag')) {
+            return null;
+        }
+
+        return EquipmentItem::query()
+            ->where('station_id', $issue->station_id)
+            ->where('asset_tag', trim($this->string('replacement_asset_tag')->toString()))
+            ->whereKeyNot($issue->equipment_item_id)
+            ->first();
+    }
+
+    /** @return array{condition: string, lifecycle_status: string, location_id: int|null, resolution_notes: string, vendor: string|null, cost_cents: int|null, is_replaced: bool, replacement_equipment_item_id: string|null} */
     public function payload(): array
     {
+        $replacement = $this->replacement();
+
         return [
+            'is_replaced' => $this->boolean('is_replaced'),
+            'replacement_equipment_item_id' => $replacement?->id,
             'condition' => $this->string('condition')->toString(),
             'lifecycle_status' => $this->string('lifecycle_status')->toString(),
             'location_id' => $this->filled('location_id') ? $this->integer('location_id') : null,

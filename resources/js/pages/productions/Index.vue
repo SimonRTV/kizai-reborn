@@ -96,15 +96,13 @@ useInstantItemSearch(search, applySearch);
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Productions"
                 description="Tournages et émissions de la station : chaque production regroupe ses réservations, son équipe et son manifeste de matériel."
             >
                 <template v-if="canCreate" #actions>
-                    <Button as-child class="min-h-11">
+                    <Button as-child>
                         <Link :href="create()">
                             <Plus data-icon="inline-start" />Nouvelle production
                         </Link>
@@ -124,10 +122,10 @@ useInstantItemSearch(search, applySearch);
                         :key="period.value"
                         as-child
                         size="sm"
-                        class="min-h-11 shrink-0"
+                        class="shrink-0"
                         :variant="
                             filters.period === period.value
-                                ? 'secondary'
+                                ? 'outline'
                                 : 'ghost'
                         "
                     >
@@ -288,7 +286,7 @@ useInstantItemSearch(search, applySearch);
                 "
             >
                 <template v-if="canCreate" #actions>
-                    <Button as-child class="min-h-11">
+                    <Button as-child>
                         <Link :href="create()">
                             <Plus data-icon="inline-start" />Nouvelle production
                         </Link>

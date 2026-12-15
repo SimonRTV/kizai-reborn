@@ -2,6 +2,7 @@
 
 namespace App\Actions\Navigation;
 
+use App\Enums\EquipmentIssueStatus;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\InventoryAudit;
@@ -12,6 +13,7 @@ use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
 use App\Models\Vehicle;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Route;
 
 /**
@@ -20,7 +22,7 @@ use Illuminate\Support\Facades\Route;
  * An item is listed only when its ability is granted and its route is registered, so the
  * navigation keeps working while feature packages have not registered their routes yet.
  *
- * @phpstan-type MaterialAbilities array{createStation: bool, manageStation: bool, viewEquipment: bool, manageEquipment: bool, printLabels: bool, viewKits: bool, manageKits: bool, viewReservations: bool, createReservations: bool, checkout: bool, viewIssues: bool, viewAudits: bool, viewLedger: bool, viewProductions: bool, manageProductions: bool, viewVehicles: bool, manageVehicles: bool, viewPlanning: bool, viewMaintenance: bool, reportIssues: bool}
+ * @phpstan-type MaterialAbilities array{createStation: bool, manageStation: bool, viewEquipment: bool, manageEquipment: bool, printLabels: bool, viewKits: bool, manageKits: bool, viewReservations: bool, createReservations: bool, checkout: bool, viewIssues: bool, viewAssignedIssues: bool, viewAudits: bool, viewLedger: bool, viewProductions: bool, manageProductions: bool, viewVehicles: bool, manageVehicles: bool, viewPlanning: bool, viewMaintenance: bool, reportIssues: bool}
  * @phpstan-type MaterialNavItem array{key: string, title: string, href: string, icon: string, group: 'workspace'|'administration'}
  */
 class BuildMaterialNavigation
@@ -38,6 +40,7 @@ class BuildMaterialNavigation
         'createReservations',
         'checkout',
         'viewIssues',
+        'viewAssignedIssues',
         'viewAudits',
         'viewLedger',
         'viewProductions',
@@ -76,6 +79,7 @@ class BuildMaterialNavigation
             ['key' => 'vehicles', 'ability' => 'viewVehicles', 'title' => 'Véhicules', 'route' => 'vehicles.index', 'parameters' => [], 'icon' => 'truck'],
             ['key' => 'inventory-audits', 'ability' => 'viewAudits', 'title' => 'Inventaires physiques', 'route' => 'inventory-audits.index', 'parameters' => [], 'icon' => 'clipboard-check'],
             ['key' => 'issues', 'ability' => 'viewIssues', 'title' => 'Incidents', 'route' => 'issues.index', 'parameters' => [], 'icon' => 'triangle-alert'],
+            ['key' => 'my-issues', 'ability' => 'viewAssignedIssues', 'title' => 'Mes incidents', 'route' => 'issues.index', 'parameters' => ['assigned' => 'me'], 'icon' => 'triangle-alert'],
             ['key' => 'maintenance', 'ability' => 'viewMaintenance', 'title' => 'Maintenance', 'route' => 'maintenance.index', 'parameters' => [], 'icon' => 'wrench'],
             ['key' => 'ledger', 'ability' => 'viewLedger', 'title' => 'Registre', 'route' => 'ledger.index', 'parameters' => [], 'icon' => 'scroll-text'],
             ['key' => 'qr-labels', 'ability' => 'printLabels', 'title' => 'Étiquettes QR', 'route' => 'qr-labels.index', 'parameters' => [], 'icon' => 'tags'],
@@ -138,6 +142,13 @@ class BuildMaterialNavigation
                 && $user->can('useQrCheckout', Reservation::class)
                 && $user->canSelfServiceFor($station),
             'viewIssues' => $viewIssues,
+            'viewAssignedIssues' => ! $viewIssues
+                && $station instanceof Station
+                && $user->can('viewAssigned', EquipmentIssue::class)
+                && $station->equipmentIssues()
+                    ->where('status', EquipmentIssueStatus::Open)
+                    ->whereHas('assignees', fn (Builder $query): Builder => $query->whereKey($user->id))
+                    ->exists(),
             'viewAudits' => $user->can('viewAny', InventoryAudit::class),
             'viewLedger' => $user->can('viewAny', LedgerEntry::class),
             'viewProductions' => $user->can('viewAny', Production::class),

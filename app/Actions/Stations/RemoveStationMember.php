@@ -10,6 +10,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Remove a member from a station unless they are its last active owner or still responsible for open reservations.
+ * Their incident assignments in the station are dropped with the membership, so rejoining later grants nothing back.
  */
 class RemoveStationMember
 {
@@ -41,6 +42,10 @@ class RemoveStationMember
             }
 
             $station->users()->detach($member);
+            DB::table('equipment_issue_assignees')
+                ->where('user_id', $member->id)
+                ->whereIn('equipment_issue_id', $station->equipmentIssues()->select('id'))
+                ->delete();
         });
 
         $member->refresh();

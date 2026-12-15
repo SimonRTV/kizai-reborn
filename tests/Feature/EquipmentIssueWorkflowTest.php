@@ -17,6 +17,7 @@ use App\Models\Vehicle;
 use App\Policies\EquipmentIssuePolicy;
 use App\Policies\EquipmentItemPolicy;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -407,6 +408,60 @@ class EquipmentIssueWorkflowTest extends TestCase
         $this->assertSame('resolved', $issue->fresh()->status->value);
     }
 
+    public function test_a_lost_item_written_off_can_be_marked_replaced_by_another_item(): void
+    {
+        $equipment = EquipmentItem::factory()->for($this->station)->create(['lifecycle_status' => 'missing', 'asset_tag' => 'CAM-LOST']);
+        $replacement = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'CAM-NEW']);
+        $foreign = EquipmentItem::factory()->for($this->createStation())->create(['asset_tag' => 'CAM-ELSEWHERE']);
+        $issue = $this->createIssue($equipment, ['type' => 'missing']);
+        $payload = [
+            'condition' => 'missing',
+            'lifecycle_status' => 'retired',
+            'resolution_notes' => 'Perdu sur le tournage, racheté.',
+            'is_replaced' => true,
+        ];
+
+        $this->actingAs($this->manager)->patch(route('issues.update', $issue), [...$payload, 'replacement_asset_tag' => $foreign->asset_tag])
+            ->assertSessionHasErrors(['replacement_asset_tag' => 'Aucun autre matériel de la station ne porte ce numéro d’inventaire.']);
+        $this->patch(route('issues.update', $issue), [...$payload, 'replacement_asset_tag' => 'CAM-LOST'])
+            ->assertSessionHasErrors('replacement_asset_tag');
+        $this->patch(route('issues.update', $issue), [...$payload, 'lifecycle_status' => 'active', 'condition' => 'good', 'location_id' => $this->location->id])
+            ->assertSessionHasErrors(['is_replaced' => 'Seul un matériel perdu retiré de l’inventaire peut être marqué comme remplacé.']);
+
+        // A tag left behind once « remplacé » is unticked is ignored.
+        $untickedIssue = $this->createIssue(EquipmentItem::factory()->for($this->station)->create(['lifecycle_status' => 'missing']), ['type' => 'missing']);
+        $this->patch(route('issues.update', $untickedIssue), [...$payload, 'is_replaced' => false, 'replacement_asset_tag' => 'CAM-NEW'])->assertSessionHasNoErrors();
+        $this->assertFalse($untickedIssue->fresh()->is_replaced);
+        $this->assertNull($untickedIssue->fresh()->replacement_equipment_item_id);
+
+        $this->patch(route('issues.update', $issue), [...$payload, 'replacement_asset_tag' => 'CAM-NEW'])->assertSessionHasNoErrors();
+
+        $issue->refresh();
+        $this->assertTrue($issue->is_replaced);
+        $this->assertSame($replacement->id, $issue->replacement_equipment_item_id);
+        $this->assertSame('retired', $equipment->fresh()->lifecycle_status->value);
+
+        $this->get(route('issues.index', ['status' => 'resolved']))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('issues.data', fn (Collection $issues): bool => $issues->firstWhere('id', $issue->id)['is_replaced'] === true
+                    && $issues->firstWhere('id', $issue->id)['replacement_equipment_item']['asset_tag'] === 'CAM-NEW'
+                    && $issues->firstWhere('id', $untickedIssue->id)['is_replaced'] === false));
+    }
+
+    public function test_a_damage_issue_cannot_be_marked_replaced(): void
+    {
+        $equipment = EquipmentItem::factory()->for($this->station)->inMaintenance()->create();
+        $issue = $this->createIssue($equipment, ['type' => 'damage']);
+
+        $this->actingAs($this->manager)->patch(route('issues.update', $issue), [
+            'condition' => 'unusable',
+            'lifecycle_status' => 'retired',
+            'resolution_notes' => 'Irréparable.',
+            'is_replaced' => true,
+        ])->assertSessionHasErrors('is_replaced');
+        $this->assertSame('open', $issue->fresh()->status->value);
+    }
+
     public function test_a_location_is_only_required_when_it_is_used(): void
     {
         $equipment = EquipmentItem::factory()->for($this->station)->create();
@@ -498,12 +553,19 @@ class EquipmentIssueWorkflowTest extends TestCase
         $this->assertSame('open', $issue->fresh()->status->value);
     }
 
-    public function test_members_cannot_open_the_issue_queue_or_resolve_issues(): void
+    public function test_members_only_open_their_assigned_issues_and_cannot_resolve_any(): void
     {
         $member = $this->createStationMember($this->station);
         $issue = $this->createIssue(EquipmentItem::factory()->for($this->station)->create());
 
-        $this->actingAs($member)->get(route('issues.index'))->assertForbidden();
+        // Members only open the incidents assigned to them: none here.
+        $this->actingAs($member)->get(route('issues.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('seesWholeQueue', false)
+                ->where('assigned', 'me')
+                ->where('canManage', false)
+                ->has('issues.data', 0));
         $this->actingAs($member)
             ->patch(route('issues.update', $issue), [
                 'condition' => 'good',

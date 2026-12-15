@@ -37,7 +37,7 @@ const emit = defineEmits<{ action: [action: MediaBulkAction]; clear: [] }>();
         <Button
             type="button"
             size="sm"
-            variant="destructive"
+            variant="outline"
             :disabled="disabled"
             @click="emit('action', 'delete')"
             ><Trash2 data-icon="inline-start" />Supprimer</Button
@@ -45,7 +45,7 @@ const emit = defineEmits<{ action: [action: MediaBulkAction]; clear: [] }>();
         <Button
             type="button"
             size="sm"
-            variant="ghost"
+            variant="outline"
             :disabled="disabled"
             @click="emit('clear')"
             >Désélectionner</Button

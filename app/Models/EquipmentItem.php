@@ -37,6 +37,8 @@ use Illuminate\Support\Facades\Route;
  * @property int|null $replacement_value_cents
  * @property CarbonInterface|null $warranty_until
  * @property string|null $supplier
+ * @property bool $is_external_rental
+ * @property CarbonInterface|null $rental_due_back_on
  * @property string|null $invoice_reference
  * @property string|null $description
  * @property-read string|null $image_url
@@ -61,7 +63,7 @@ use Illuminate\Support\Facades\Route;
  */
 #[Hidden(['attachments', 'purchase_price_cents', 'replacement_value_cents', 'warranty_until', 'supplier', 'invoice_reference'])]
 #[Appends(['image_url', 'thumbnail_url'])]
-#[Fillable(['station_id', 'equipment_category_id', 'current_location_id', 'asset_tag', 'name', 'manufacturer', 'model', 'serial_number', 'acquired_on', 'purchase_price_cents', 'replacement_value_cents', 'warranty_until', 'supplier', 'invoice_reference', 'description', 'condition', 'lifecycle_status', 'custody_status', 'retired_at'])]
+#[Fillable(['station_id', 'equipment_category_id', 'current_location_id', 'asset_tag', 'name', 'manufacturer', 'model', 'serial_number', 'acquired_on', 'purchase_price_cents', 'replacement_value_cents', 'warranty_until', 'supplier', 'invoice_reference', 'description', 'condition', 'lifecycle_status', 'custody_status', 'retired_at', 'is_external_rental', 'rental_due_back_on'])]
 class EquipmentItem extends Model
 {
     /** @use HasFactory<EquipmentItemFactory> */
@@ -96,6 +98,8 @@ class EquipmentItem extends Model
             'lifecycle_status' => EquipmentLifecycleStatus::class,
             'custody_status' => EquipmentCustodyStatus::class,
             'acquired_on' => 'date:Y-m-d',
+            'is_external_rental' => 'boolean',
+            'rental_due_back_on' => 'date:Y-m-d',
             'purchase_price_cents' => 'integer',
             'replacement_value_cents' => 'integer',
             'warranty_until' => 'date:Y-m-d',

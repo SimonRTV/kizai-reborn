@@ -42,6 +42,7 @@ class CheckoutReservation
         private VehicleOdometer $odometer,
         private EnsureIndivisibleKitsMoveWhole $wholeKits,
         private VehicleLoadoutAvailability $loadouts,
+        private DescribeEquipmentUnavailability $unavailability,
     ) {}
 
     /**
@@ -107,7 +108,8 @@ class CheckoutReservation
 
                 if ($equipment->lifecycle_status !== EquipmentLifecycleStatus::Active
                     || $equipment->custody_status !== EquipmentCustodyStatus::Available) {
-                    throw ValidationException::withMessages(['reservation' => "Le matériel {$equipment->asset_tag} n’est plus disponible."]);
+                    throw ValidationException::withMessages(['reservation' => $this->unavailability->reason($equipment, $reservation->station, $actor)
+                        ?? "Le matériel {$equipment->asset_tag} n’est plus disponible."]);
                 }
 
                 $blockingConflicts = $this->conflicts->find(

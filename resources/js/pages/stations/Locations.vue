@@ -37,9 +37,7 @@ defineProps<{
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-7 p-4 md:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Emplacements"
                 :description="`Lieux de stockage, véhicules et sites où se trouve le matériel de ${station.name}.`"

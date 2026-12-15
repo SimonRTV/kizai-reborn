@@ -63,7 +63,7 @@ const expiresAt = computed(() =>
                 </Button>
                 <Button
                     type="button"
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                     @click="emit('revoke', invitation)"
                 >

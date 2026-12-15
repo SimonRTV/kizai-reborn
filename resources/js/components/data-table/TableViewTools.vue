@@ -110,7 +110,7 @@ function remove(): void {
             <Button
                 v-if="selected"
                 type="button"
-                variant="ghost"
+                variant="outline"
                 :disabled="disabled"
                 @click="remove"
                 >Oublier cette vue</Button

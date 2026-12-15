@@ -182,6 +182,47 @@ class EquipmentCatalogTest extends TestCase
         $this->assertFalse(EquipmentItem::query()->where('asset_tag', 'CAM-FUTURE')->exists());
     }
 
+    public function test_equipment_rented_from_outside_is_flagged_with_its_due_back_date(): void
+    {
+        $this->actingAs($this->manager)->post(route('equipment.store'), [
+            'asset_tag' => 'LOC-01',
+            'name' => 'Objectif loué',
+            'condition' => 'good',
+            'is_external_rental' => '1',
+            'rental_due_back_on' => '2026-12-20',
+        ])->assertSessionHasNoErrors();
+
+        $equipment = EquipmentItem::query()->where('asset_tag', 'LOC-01')->firstOrFail();
+        $this->assertTrue($equipment->is_external_rental);
+        $this->assertSame('2026-12-20', $equipment->rental_due_back_on?->toDateString());
+        $this->assertTrue(LedgerEntry::query()->latest('sequence')->firstOrFail()->items->sole()->after_state['is_external_rental']);
+
+        $this->actingAs($this->createStationMember($this->station))->get(route('equipment.show', $equipment))
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('equipmentItem.is_external_rental', true)
+                ->where('equipmentItem.rental_due_back_on', '2026-12-20'));
+
+        $this->actingAs($this->manager)->put(route('equipment.update', $equipment), [
+            'asset_tag' => 'LOC-01',
+            'name' => 'Objectif acheté',
+            'condition' => 'good',
+            'is_external_rental' => '0',
+            'rental_due_back_on' => '2026-12-20',
+        ])->assertSessionHasNoErrors();
+
+        $equipment->refresh();
+        $this->assertFalse($equipment->is_external_rental);
+        $this->assertNull($equipment->rental_due_back_on);
+
+        $this->post(route('equipment.store'), [
+            'asset_tag' => 'LOC-02',
+            'name' => 'Date invalide',
+            'condition' => 'good',
+            'is_external_rental' => '1',
+            'rental_due_back_on' => '20.12.2026',
+        ])->assertSessionHasErrors('rental_due_back_on');
+    }
+
     public function test_ordinary_equipment_edits_cannot_mutate_workflow_owned_state(): void
     {
         $equipment = EquipmentItem::factory()->for($this->station)->create([

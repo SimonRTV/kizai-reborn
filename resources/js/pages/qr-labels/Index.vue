@@ -137,9 +137,7 @@ function groupLabel(option: GroupOption): string {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Imprimer les étiquettes QR"
                 :description="`Sélectionnez jusqu’à ${maximumLabels} matériels et kits actifs. Chaque étiquette ouvre sa page mobile de confirmation de sortie.`"
@@ -173,21 +171,11 @@ function groupLabel(option: GroupOption): string {
                         placeholder="Identifiant ou nom"
                     />
                 </label>
-                <Button
-                    type="button"
-                    variant="outline"
-                    class="min-h-11"
-                    @click="selectVisible"
-                >
+                <Button type="button" variant="outline" @click="selectVisible">
                     <CheckSquare2 data-icon="inline-start" />Sélectionner les
                     visibles
                 </Button>
-                <Button
-                    type="button"
-                    variant="ghost"
-                    class="min-h-11"
-                    @click="clearSelection"
-                >
+                <Button type="button" variant="outline" @click="clearSelection">
                     Effacer
                 </Button>
             </div>
@@ -386,7 +374,6 @@ function groupLabel(option: GroupOption): string {
                     </p>
                     <Button
                         type="submit"
-                        size="lg"
                         :disabled="
                             processing ||
                             (selectedCount < 1 && !hasGroupSelection) ||

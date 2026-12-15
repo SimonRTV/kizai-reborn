@@ -327,28 +327,20 @@ function createAt(row: PlanningRow, date: string): void {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Planning"
+                eyebrow="Planning par ressource"
                 :description="`Occupation du matériel, des kits, des véhicules et des productions de la station, jour par jour (fuseau ${timezone}).`"
             >
-                <template #meta>
-                    <p
-                        class="text-primary text-xs font-semibold tracking-[0.16em] uppercase"
-                    >
-                        Planning par ressource
-                    </p>
-                </template>
                 <template #actions>
-                    <Button as-child variant="outline" class="min-h-11">
+                    <Button as-child variant="outline">
                         <Link :href="reservationsIndex()">
                             <CalendarDays data-icon="inline-start" />Calendrier
                             des réservations
                         </Link>
                     </Button>
-                    <Button v-if="canCreate" as-child class="min-h-11">
+                    <Button v-if="canCreate" as-child>
                         <Link :href="create()">
                             <CalendarPlus data-icon="inline-start" />Nouvelle
                             réservation
@@ -371,8 +363,8 @@ function createAt(row: PlanningRow, date: string): void {
                         :key="option"
                         type="button"
                         size="sm"
-                        :variant="group === option ? 'secondary' : 'ghost'"
-                        class="min-h-10 flex-1 shadow-none sm:min-h-8"
+                        :variant="group === option ? 'outline' : 'ghost'"
+                        class="flex-1"
                         :aria-pressed="group === option"
                         @click="changeGroup(option)"
                     >
@@ -436,8 +428,7 @@ function createAt(row: PlanningRow, date: string): void {
                     </NativeSelect>
                     <Button
                         type="button"
-                        variant="ghost"
-                        class="min-h-11 sm:min-h-9"
+                        variant="outline"
                         :disabled="!hasFilters"
                         @click="clearFilters"
                     >

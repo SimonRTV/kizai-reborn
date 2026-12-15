@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
 import {
+    Boxes,
     Download,
+    Handshake,
     LayoutGrid,
     List,
+    MapPin,
     PackageOpen,
     Plus,
     Printer,
@@ -20,6 +23,7 @@ import QrLabelController from '@/actions/App/Http/Controllers/QrLabelController'
 import { EmptyState, PageHeader } from '@/components/application';
 import CartToggleButton from '@/components/checkouts/CartToggleButton.vue';
 import CheckoutCartBar from '@/components/checkouts/CheckoutCartBar.vue';
+import EquipmentPreviewPopover from '@/components/equipment/EquipmentPreviewPopover.vue';
 import WarrantyBadge from '@/components/equipment/WarrantyBadge.vue';
 import CatalogImage from '@/components/material/CatalogImage.vue';
 import SimplePagination from '@/components/material/SimplePagination.vue';
@@ -201,9 +205,7 @@ function optionLabel(option: FilterOption): string {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 p-4 pb-24 md:p-6 md:pb-24 lg:p-8 lg:pb-24"
-        >
+        <main class="admin-page flex flex-1 flex-col pb-24">
             <PageHeader
                 title="Matériel"
                 :description="`${equipment.total} matériel(s) suivi(s) individuellement et leur garde actuelle.`"
@@ -243,7 +245,7 @@ function optionLabel(option: FilterOption): string {
             </PageHeader>
 
             <form
-                class="admin-panel bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-sm md:grid-cols-[minmax(14rem,1fr)_repeat(4,minmax(0,0.55fr))]"
+                class="admin-panel bg-card grid grid-cols-1 gap-3 rounded-xl border p-4 shadow-sm md:grid-cols-[minmax(14rem,1fr)_repeat(4,minmax(0,0.55fr))_auto]"
                 @submit.prevent="applyFilters"
             >
                 <label class="relative">
@@ -309,40 +311,37 @@ function optionLabel(option: FilterOption): string {
                         </option>
                     </NativeSelect>
                 </label>
-            </form>
-
-            <div class="flex flex-wrap items-center justify-end gap-3">
                 <div
-                    class="bg-muted grid grid-cols-2 rounded-lg p-1"
+                    class="bg-muted grid w-fit grid-cols-2 items-center justify-self-end rounded-lg p-1"
                     role="group"
                     aria-label="Affichage du matériel"
                 >
                     <Button
                         type="button"
-                        size="sm"
-                        class="min-h-9 shadow-none"
+                        size="icon-sm"
                         :variant="
-                            filters.view === 'cards' ? 'secondary' : 'ghost'
+                            filters.view === 'cards' ? 'outline' : 'ghost'
                         "
                         :aria-pressed="filters.view === 'cards'"
+                        aria-label="Affichage en cartes"
+                        title="Cartes"
                         @click="changeView('cards')"
                     >
-                        <LayoutGrid data-icon="inline-start" />Cartes
+                        <LayoutGrid aria-hidden="true" />
                     </Button>
                     <Button
                         type="button"
-                        size="sm"
-                        class="min-h-9 shadow-none"
-                        :variant="
-                            filters.view === 'list' ? 'secondary' : 'ghost'
-                        "
+                        size="icon-sm"
+                        :variant="filters.view === 'list' ? 'outline' : 'ghost'"
                         :aria-pressed="filters.view === 'list'"
+                        aria-label="Affichage en liste"
+                        title="Liste"
                         @click="changeView('list')"
                     >
-                        <List data-icon="inline-start" />Liste
+                        <List aria-hidden="true" />
                     </Button>
                 </div>
-            </div>
+            </form>
 
             <div
                 v-if="equipment.data.length && filters.view === 'list'"
@@ -409,6 +408,11 @@ function optionLabel(option: FilterOption): string {
                                     <StatusBadge
                                         :status="item.custody_status"
                                     />
+                                    <span
+                                        v-if="item.is_external_rental"
+                                        class="border-kizai-mustard/50 text-kizai-mustard inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium"
+                                        >Location externe</span
+                                    >
                                 </div>
                             </td>
                         </tr>
@@ -417,7 +421,7 @@ function optionLabel(option: FilterOption): string {
             </div>
             <div
                 v-else-if="equipment.data.length"
-                class="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+                class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4"
             >
                 <article
                     v-for="item in equipment.data"
@@ -429,10 +433,10 @@ function optionLabel(option: FilterOption): string {
                             : ''
                     "
                 >
-                    <div class="flex items-center gap-4 p-5 pb-0">
+                    <div class="flex items-center gap-3 p-3">
                         <Link
                             :href="EquipmentItemController.show(item.id)"
-                            class="block w-24 shrink-0"
+                            class="block w-14 shrink-0"
                             tabindex="-1"
                         >
                             <CatalogImage
@@ -441,14 +445,35 @@ function optionLabel(option: FilterOption): string {
                                 class="w-full rounded-lg border"
                             />
                         </Link>
-                        <div class="min-w-0 wrap-anywhere">
-                            <p
-                                class="text-primary font-mono text-xs font-semibold tracking-wider"
-                            >
-                                {{ item.asset_tag }}
-                            </p>
+                        <div class="min-w-0 flex-1">
+                            <div class="flex h-4 items-center gap-2">
+                                <p
+                                    class="text-primary min-w-0 flex-1 truncate font-mono text-xs font-semibold tracking-wider"
+                                >
+                                    {{ item.asset_tag }}
+                                </p>
+                                <span
+                                    v-if="item.is_external_rental"
+                                    class="text-kizai-mustard shrink-0"
+                                    title="Location externe"
+                                >
+                                    <Handshake
+                                        class="size-4"
+                                        aria-hidden="true"
+                                    />
+                                    <span class="sr-only"
+                                        >Location externe</span
+                                    >
+                                </span>
+                                <WarrantyBadge
+                                    v-if="item.warranty_until"
+                                    :warranty-until="item.warranty_until"
+                                    compact
+                                />
+                            </div>
                             <h2
-                                class="group-hover:text-primary mt-1 font-semibold"
+                                class="group-hover:text-primary mt-0.5 truncate text-sm font-semibold"
+                                :title="item.name"
                             >
                                 <Link
                                     :href="
@@ -458,68 +483,72 @@ function optionLabel(option: FilterOption): string {
                                     {{ item.name }}
                                 </Link>
                             </h2>
-                            <p class="text-muted-foreground mt-1 text-sm">
+                            <p
+                                class="text-muted-foreground truncate text-xs"
+                                :title="modelLabel(item)"
+                            >
                                 {{ modelLabel(item) }}
                             </p>
                         </div>
                     </div>
-                    <dl
-                        class="mt-5 flex flex-wrap items-start gap-x-4 gap-y-3 px-5"
-                    >
-                        <div>
-                            <dt
-                                class="text-muted-foreground text-[0.65rem] font-medium tracking-wide uppercase"
-                            >
-                                Cycle de vie
-                            </dt>
-                            <dd class="mt-1">
-                                <StatusBadge :status="item.lifecycle_status" />
+                    <dl class="flex gap-1.5 px-3">
+                        <div class="min-w-0">
+                            <dt class="sr-only">Cycle de vie</dt>
+                            <dd>
+                                <StatusBadge
+                                    :status="item.lifecycle_status"
+                                    class="block! truncate"
+                                />
                             </dd>
                         </div>
-                        <div>
-                            <dt
-                                class="text-muted-foreground text-[0.65rem] font-medium tracking-wide uppercase"
-                            >
-                                Garde
-                            </dt>
-                            <dd class="mt-1">
-                                <StatusBadge :status="item.custody_status" />
+                        <div class="min-w-0">
+                            <dt class="sr-only">Garde</dt>
+                            <dd>
+                                <StatusBadge
+                                    :status="item.custody_status"
+                                    class="block! truncate"
+                                />
                             </dd>
                         </div>
-                        <div>
-                            <dt
-                                class="text-muted-foreground text-[0.65rem] font-medium tracking-wide uppercase"
-                            >
-                                État
-                            </dt>
-                            <dd class="mt-1">
-                                <StatusBadge :status="item.condition" />
+                        <div class="min-w-12 shrink-[100]">
+                            <dt class="sr-only">État</dt>
+                            <dd>
+                                <StatusBadge
+                                    :status="item.condition"
+                                    class="block! truncate"
+                                />
                             </dd>
-                        </div>
-                        <div v-if="item.warranty_until" class="self-end">
-                            <WarrantyBadge
-                                :warranty-until="item.warranty_until"
-                            />
                         </div>
                     </dl>
-                    <dl
-                        class="mt-5 grid grid-cols-2 gap-3 border-t p-5 pt-4 text-sm"
-                    >
-                        <div>
-                            <dt class="text-muted-foreground">Emplacement</dt>
-                            <dd class="mt-1 font-medium">
+                    <dl class="grid grid-cols-2 gap-3 p-3 text-xs">
+                        <div class="flex min-w-0 items-center gap-1.5">
+                            <dt class="text-muted-foreground shrink-0">
+                                <MapPin class="size-3.5" aria-hidden="true" />
+                                <span class="sr-only">Emplacement</span>
+                            </dt>
+                            <dd
+                                class="truncate font-medium"
+                                :title="
+                                    item.current_location?.name ??
+                                    'Non attribué'
+                                "
+                            >
                                 {{
                                     item.current_location?.name ??
                                     'Non attribué'
                                 }}
                             </dd>
                         </div>
-                        <div>
-                            <dt class="text-muted-foreground">Kit</dt>
-                            <dd class="mt-1 font-medium">
+                        <div class="flex min-w-0 items-center gap-1.5">
+                            <dt class="text-muted-foreground shrink-0">
+                                <Boxes class="size-3.5" aria-hidden="true" />
+                                <span class="sr-only">Kit</span>
+                            </dt>
+                            <dd class="truncate font-medium">
                                 <Link
                                     v-if="item.kits?.[0]"
                                     :href="KitController.show(item.kits[0].id)"
+                                    :title="item.kits[0].name"
                                     class="hover:text-primary underline-offset-4 hover:underline"
                                 >
                                     {{ item.kits[0].name }}
@@ -528,16 +557,22 @@ function optionLabel(option: FilterOption): string {
                             </dd>
                         </div>
                     </dl>
-                    <div class="bg-muted/15 border-t p-3">
-                        <CartToggleButton
-                            :item="item"
-                            kind="equipment"
-                            :in-cart="isSelected(item)"
-                            :available="isAvailable(item)"
-                            :requires-replacement="
-                                checkoutCart.requires_replacement
-                            "
-                        />
+                    <div
+                        class="bg-muted/15 flex items-center gap-1.5 border-t p-2"
+                    >
+                        <div class="min-w-0 flex-1">
+                            <CartToggleButton
+                                :item="item"
+                                kind="equipment"
+                                size="sm"
+                                :in-cart="isSelected(item)"
+                                :available="isAvailable(item)"
+                                :requires-replacement="
+                                    checkoutCart.requires_replacement
+                                "
+                            />
+                        </div>
+                        <EquipmentPreviewPopover :item="item" />
                     </div>
                 </article>
             </div>

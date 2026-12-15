@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Actions\ConditionReports\SerializeConditionReports;
 use App\Actions\Permissions\SyncPolicyPermissions;
 use App\Models\ConditionReport;
+use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\Location;
 use App\Models\Media;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
+use App\Policies\EquipmentIssuePolicy;
 use App\Policies\MediaPolicy;
 use App\Policies\RolePolicy;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -94,6 +96,23 @@ class EvidenceMediaTest extends TestCase
 
         $unrelated = $this->createStationMember($this->station);
         $this->actingAs($unrelated)->get($thumbnailUrl)->assertForbidden();
+
+        // A member assigned to the incident opened from the report sees its evidence too.
+        $issue = EquipmentIssue::factory()->for($this->station)->create([
+            'equipment_item_id' => $report->equipment_item_id,
+            'condition_report_id' => $report->id,
+        ]);
+        $sameEquipment = EquipmentIssue::factory()->for($this->station)->create(['equipment_item_id' => $report->equipment_item_id]);
+        $sameEquipment->assignees()->attach($unrelated->id);
+        $this->actingAs($unrelated)->get($thumbnailUrl)->assertForbidden();
+
+        $issue->assignees()->attach($unrelated->id);
+        $this->actingAs($unrelated)->get($thumbnailUrl)->assertOk();
+        $issue->assignees()->detach($unrelated->id);
+        $this->actingAs($unrelated)->get($thumbnailUrl)->assertForbidden();
+        $issue->assignees()->attach($unrelated->id);
+        $this->revokeMaterialPermission($unrelated, EquipmentIssuePolicy::VIEW);
+        $this->actingAs($unrelated->fresh())->get($thumbnailUrl)->assertForbidden();
 
         $outsider = $this->createStationMember($this->createStation(), 'manager');
         $this->actingAs($outsider)->get($thumbnailUrl)->assertNotFound();

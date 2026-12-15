@@ -206,8 +206,7 @@ watch(
             <Button
                 v-if="canManage"
                 variant="ghost"
-                size="icon"
-                class="size-7"
+                size="icon-sm"
                 aria-label="Nouveau dossier"
                 @click="emit('create', null)"
             >
@@ -280,8 +279,8 @@ watch(
                     <DropdownMenuTrigger as-child>
                         <Button
                             variant="ghost"
-                            size="icon"
-                            class="size-7 shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 max-lg:opacity-100"
+                            size="icon-sm"
+                            class="shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 max-lg:opacity-100"
                             :aria-label="`Actions du dossier ${folder.name}`"
                         >
                             <MoreHorizontal class="size-4" aria-hidden="true" />

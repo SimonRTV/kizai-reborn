@@ -765,7 +765,7 @@ class KitManagementTest extends TestCase
         $this->assertStringContainsString('leftOutIds.has(item.id) || (item.lifecycle_status === \'active\' && item.custody_status === \'available\')', $index);
         $this->assertStringContainsString('availableCount.value + leftOutFittedItems.value.length === props.kit.equipment_items.length', $show);
         $this->assertStringContainsString(':available="isCartable"', $show);
-        $this->assertStringContainsString('v-if="canManage && !kit.vehicle" type="button" variant="outline" class="min-h-11" :disabled="restoringKitId === kit.id"', $index);
+        $this->assertStringContainsString('v-if="canManage && !kit.vehicle" type="button" variant="outline" size="sm" class="min-w-0 flex-1" :disabled="restoringKitId === kit.id"', $index);
         $this->assertStringContainsString('elle revient en restaurant le véhicule.', $index);
         $this->assertStringContainsString('v-if="permissions.restore && !kit.vehicle"', $show);
     }

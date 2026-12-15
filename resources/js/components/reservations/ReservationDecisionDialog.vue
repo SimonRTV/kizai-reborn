@@ -198,7 +198,7 @@ watch(
             </div>
 
             <DialogFooter class="gap-2 sm:justify-between">
-                <Button as-child variant="ghost">
+                <Button as-child variant="outline">
                     <Link :href="show(reservation)">
                         <ExternalLink class="size-4" />Voir la fiche complète
                     </Link>
@@ -206,7 +206,7 @@ watch(
                 <div class="flex flex-col-reverse gap-2 sm:flex-row">
                     <AlertDialog v-model:open="rejectOpen">
                         <AlertDialogTrigger as-child>
-                            <Button type="button" variant="destructive">
+                            <Button type="button" variant="outline">
                                 <X class="size-4" />Refuser
                             </Button>
                         </AlertDialogTrigger>

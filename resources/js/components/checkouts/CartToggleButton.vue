@@ -23,6 +23,8 @@ const props = defineProps<{
     inCart: boolean;
     available: boolean;
     requiresReplacement: boolean;
+    /** Opt-in smaller button for dense layouts such as the compact catalog cards. */
+    size?: 'default' | 'sm';
 }>();
 
 const pending = ref(false);
@@ -79,7 +81,8 @@ function updateCart(add: boolean, replaceStation = false): void {
         <Button
             type="button"
             class="w-full"
-            :variant="inCart ? 'secondary' : 'default'"
+            :size="size ?? 'default'"
+            :variant="inCart ? 'outline' : 'default'"
             :disabled="pending || (!inCart && !available)"
             :aria-pressed="inCart"
             :aria-label="

@@ -216,12 +216,7 @@ function submit(): void {
 <template>
     <AlertDialog v-model:open="open">
         <AlertDialogTrigger as-child>
-            <Button
-                type="button"
-                :variant="variant"
-                :size="size"
-                class="min-h-11 sm:min-h-9"
-            >
+            <Button type="button" :variant="variant" :size="size">
                 <Pencil v-if="isEditing" class="size-4" />
                 <CalendarPlus v-else class="size-4" />
                 {{ triggerLabel ?? (isEditing ? 'Modifier' : 'Nouveau plan') }}

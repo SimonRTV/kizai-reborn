@@ -108,9 +108,7 @@ setLayoutProps({
 </script>
 
 <template>
-    <main
-        class="admin-page mx-auto flex w-full max-w-[1600px] min-w-0 flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-    >
+    <main class="admin-page flex min-w-0 flex-1 flex-col">
         <PageHeader title="Historique des versions" :description="page.title">
             <template #actions>
                 <Button variant="outline" as-child

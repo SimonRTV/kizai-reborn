@@ -25,5 +25,9 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
             ->whereUlid('reservation')
             ->middleware('throttle:10,1')
             ->name('reservations.manifest');
+        Route::get('reservations/{reservation}/manifest/pdf', [ProductionManifestController::class, 'reservationPdf'])
+            ->whereUlid('reservation')
+            ->middleware('throttle:10,1')
+            ->name('reservations.manifest.pdf');
     });
 });

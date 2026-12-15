@@ -208,9 +208,7 @@ function printManifest(): void {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page production-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page production-page flex flex-1 flex-col">
             <PageHeader
                 :title="production.name"
                 :description="production.client ?? undefined"
@@ -229,9 +227,18 @@ function printManifest(): void {
                 </template>
                 <template #actions>
                     <Button
+                        v-if="permissions.update"
+                        as-child
+                        variant="outline"
+                    >
+                        <Link :href="edit(production.id)">
+                            <Pencil data-icon="inline-start" />Modifier
+                        </Link>
+                    </Button>
+                    <Button
                         v-if="permissions.createReservation"
                         as-child
-                        class="h-auto min-h-11 max-w-full whitespace-normal"
+                        class="h-auto max-w-full whitespace-normal"
                     >
                         <Link
                             :href="
@@ -242,16 +249,6 @@ function printManifest(): void {
                         >
                             <CalendarPlus data-icon="inline-start" />Nouvelle
                             réservation pour cette production
-                        </Link>
-                    </Button>
-                    <Button
-                        v-if="permissions.update"
-                        as-child
-                        variant="outline"
-                        class="min-h-11"
-                    >
-                        <Link :href="edit(production.id)">
-                            <Pencil data-icon="inline-start" />Modifier
                         </Link>
                     </Button>
                 </template>
@@ -273,7 +270,6 @@ function printManifest(): void {
                     <Button
                         type="submit"
                         variant="outline"
-                        class="min-h-11"
                         :disabled="processing"
                     >
                         <Spinner v-if="processing" />
@@ -570,13 +566,13 @@ function printManifest(): void {
                         v-if="manifest.length"
                         class="production-print-hidden flex flex-wrap gap-2"
                     >
-                        <Button as-child variant="outline" class="min-h-11">
+                        <Button as-child variant="outline">
                             <a :href="manifestPdfExport.url(production.id)">
                                 <FileText data-icon="inline-start" />Exporter le
                                 manifeste (PDF)
                             </a>
                         </Button>
-                        <Button as-child variant="outline" class="min-h-11">
+                        <Button as-child variant="outline">
                             <a :href="manifestExport.url(production.id)">
                                 <Download data-icon="inline-start" />Exporter le
                                 manifeste (CSV)
@@ -585,7 +581,6 @@ function printManifest(): void {
                         <Button
                             type="button"
                             variant="outline"
-                            class="min-h-11"
                             @click="printManifest"
                         >
                             <Printer data-icon="inline-start" />Imprimer
@@ -802,7 +797,6 @@ function printManifest(): void {
                         v-if="permissions.viewIssues"
                         as-child
                         variant="outline"
-                        class="min-h-11"
                     >
                         <Link :href="issuesIndex()">Voir les incidents</Link>
                     </Button>
@@ -848,11 +842,7 @@ function printManifest(): void {
                     @confirm="archiveProduction"
                 >
                     <template #trigger>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            class="text-kizai-terracotta min-h-11"
-                        >
+                        <Button type="button" variant="outline">
                             <Archive data-icon="inline-start" />Archiver la
                             production
                         </Button>

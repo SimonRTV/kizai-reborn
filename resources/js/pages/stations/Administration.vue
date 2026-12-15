@@ -201,9 +201,7 @@ function restoreStation(station: AdministeredStation): void {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Stations"
                 description="Supervisez toutes les stations : nommez un propriétaire quand une station n’en a plus, archivez ou réactivez un espace."
@@ -351,7 +349,7 @@ function restoreStation(station: AdministeredStation): void {
                                             v-if="station.status !== 'archived'"
                                             type="button"
                                             variant="outline"
-                                            class="min-h-11 md:min-h-9"
+                                            size="sm"
                                             :disabled="
                                                 processingId === station.id
                                             "
@@ -363,8 +361,8 @@ function restoreStation(station: AdministeredStation): void {
                                         <Button
                                             v-if="station.status !== 'archived'"
                                             type="button"
-                                            variant="ghost"
-                                            class="text-kizai-terracotta min-h-11 md:min-h-9"
+                                            variant="outline"
+                                            size="sm"
                                             :disabled="
                                                 processingId === station.id
                                             "
@@ -377,7 +375,7 @@ function restoreStation(station: AdministeredStation): void {
                                             v-else
                                             type="button"
                                             variant="outline"
-                                            class="min-h-11 md:min-h-9"
+                                            size="sm"
                                             :disabled="
                                                 processingId === station.id
                                             "
@@ -462,15 +460,11 @@ function restoreStation(station: AdministeredStation): void {
                         <InputError :message="errors.user_id" />
                     </div>
                     <AlertDialogFooter>
-                        <AlertDialogCancel
-                            class="min-h-11 md:min-h-9"
-                            :disabled="processing"
-                        >
+                        <AlertDialogCancel :disabled="processing">
                             Annuler
                         </AlertDialogCancel>
                         <Button
                             type="submit"
-                            class="min-h-11 md:min-h-9"
                             :disabled="processing || !ownerCandidates.length"
                         >
                             <Spinner v-if="processing" />

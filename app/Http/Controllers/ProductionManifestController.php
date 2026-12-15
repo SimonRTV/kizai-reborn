@@ -91,6 +91,22 @@ class ProductionManifestController extends Controller
     }
 
     /**
+     * The manifest of a single reservation as a PDF, without values.
+     */
+    public function reservationPdf(Request $request, Reservation $reservation, ExportProductionManifestPdf $export): Response
+    {
+        $station = $this->currentStation($request);
+        abort_unless($reservation->station_id === $station->id, 404);
+        Gate::authorize('view', $reservation);
+        /** @var User $user */
+        $user = $request->user();
+        $reservation->setRelation('station', $station);
+        $reservation->load(['production:id,name', 'items.equipmentItem.category:id,name']);
+
+        return $export->handleReservation($reservation, $this->filename($reservation->title, $reservation->id, 'pdf'), $user);
+    }
+
+    /**
      * « manifeste-match-12.csv »; names without any Latin letter or digit fall back to the record id.
      */
     private function filename(string $label, string $fallback, string $extension): string

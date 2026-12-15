@@ -159,16 +159,11 @@ function submit(): void {
                     <Button
                         type="button"
                         variant="outline"
-                        class="min-h-11"
                         @click="open = false"
                     >
                         Annuler
                     </Button>
-                    <Button
-                        type="submit"
-                        class="min-h-11"
-                        :disabled="form.processing"
-                    >
+                    <Button type="submit" :disabled="form.processing">
                         <Spinner v-if="form.processing" />
                         <CalendarClock v-else class="size-4" />Prolonger
                     </Button>

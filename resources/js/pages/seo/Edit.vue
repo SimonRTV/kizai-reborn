@@ -343,9 +343,7 @@ const sections = computed<
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-[1500px] flex-col gap-8 p-5 md:p-8 lg:p-10"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader title="Référencement SEO">
             <template #actions>
                 <Button variant="outline" as-child
@@ -353,8 +351,9 @@ const sections = computed<
                         :href="sitemap.url()"
                         target="_blank"
                         rel="noopener noreferrer"
-                        >Sitemap XML <ArrowUpRight class="size-4" /></a
-                ></Button>
+                        ><ArrowUpRight class="size-4" />Sitemap XML</a
+                    ></Button
+                >
                 <Button
                     type="submit"
                     form="seo-form"

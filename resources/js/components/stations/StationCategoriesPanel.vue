@@ -119,7 +119,6 @@ function deactivationDescription(
                             type="button"
                             size="icon-sm"
                             variant="ghost"
-                            class="text-muted-foreground"
                             :aria-label="`Modifier ${category.name}`"
                             @click="edit(category, $event)"
                             ><Pencil class="size-4"

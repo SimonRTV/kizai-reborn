@@ -483,20 +483,12 @@ onMounted(() => {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-[1600px] flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Réservations"
                 :description="`Utilisez le calendrier pour planifier et la liste pour traiter une file précise dans le fuseau ${timezone}.`"
+                eyebrow="Planification et suivi"
             >
-                <template #meta>
-                    <p
-                        class="text-primary text-xs font-semibold tracking-[0.16em] uppercase"
-                    >
-                        Planification et suivi
-                    </p>
-                </template>
                 <template
                     v-if="canCreateReservations || canViewPlanning"
                     #actions
@@ -529,9 +521,8 @@ onMounted(() => {
                             type="button"
                             size="sm"
                             :variant="
-                                pageView === 'calendar' ? 'secondary' : 'ghost'
+                                pageView === 'calendar' ? 'outline' : 'ghost'
                             "
-                            class="shadow-none"
                             :aria-pressed="pageView === 'calendar'"
                             @click="changePageView('calendar')"
                         >
@@ -540,10 +531,7 @@ onMounted(() => {
                         <Button
                             type="button"
                             size="sm"
-                            :variant="
-                                pageView === 'list' ? 'secondary' : 'ghost'
-                            "
-                            class="shadow-none"
+                            :variant="pageView === 'list' ? 'outline' : 'ghost'"
                             :aria-pressed="pageView === 'list'"
                             @click="changePageView('list')"
                         >
@@ -558,8 +546,8 @@ onMounted(() => {
                         <div class="flex items-center gap-1">
                             <Button
                                 type="button"
-                                variant="outline"
-                                size="icon"
+                                variant="ghost"
+                                size="icon-sm"
                                 @click="movePeriod(-1)"
                             >
                                 <ChevronLeft class="size-4" />
@@ -571,8 +559,8 @@ onMounted(() => {
                             </Button>
                             <Button
                                 type="button"
-                                variant="outline"
-                                size="icon"
+                                variant="ghost"
+                                size="icon-sm"
                                 @click="movePeriod(1)"
                             >
                                 <ChevronRight class="size-4" />
@@ -682,7 +670,7 @@ onMounted(() => {
                     </NativeSelect>
                     <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         @click="clearFilters"
                     >
@@ -707,10 +695,9 @@ onMounted(() => {
                                 size="sm"
                                 :variant="
                                     calendarView === 'dayGridMonth'
-                                        ? 'secondary'
+                                        ? 'outline'
                                         : 'ghost'
                                 "
-                                class="shadow-none"
                                 :aria-pressed="calendarView === 'dayGridMonth'"
                                 @click="changeCalendarView('dayGridMonth')"
                             >
@@ -721,10 +708,9 @@ onMounted(() => {
                                 size="sm"
                                 :variant="
                                     calendarView === 'timeGridWeek'
-                                        ? 'secondary'
+                                        ? 'outline'
                                         : 'ghost'
                                 "
-                                class="shadow-none"
                                 :aria-pressed="calendarView === 'timeGridWeek'"
                                 @click="changeCalendarView('timeGridWeek')"
                             >
@@ -735,10 +721,9 @@ onMounted(() => {
                                 size="sm"
                                 :variant="
                                     calendarView === 'listMonth'
-                                        ? 'secondary'
+                                        ? 'outline'
                                         : 'ghost'
                                 "
-                                class="shadow-none"
                                 :aria-pressed="calendarView === 'listMonth'"
                                 @click="changeCalendarView('listMonth')"
                             >

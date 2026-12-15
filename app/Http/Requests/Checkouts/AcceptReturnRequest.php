@@ -36,10 +36,19 @@ class AcceptReturnRequest extends FormRequest
             'items.*.reservation_item_id' => ['required', 'integer', 'distinct', Rule::exists('reservation_items', 'id')->where('reservation_id', $reservationId)],
             'items.*.condition' => ['required', Rule::enum(EquipmentCondition::class)],
             'items.*.disposition' => ['nullable', Rule::enum(EquipmentLifecycleStatus::class)->only([EquipmentLifecycleStatus::Active, EquipmentLifecycleStatus::Maintenance])],
-            'items.*.notes' => ['required', 'string', 'max:2000'],
+            'items.*.notes' => ['nullable', 'required_unless:items.*.condition,good', 'required_if:items.*.disposition,maintenance', 'string', 'max:2000'],
             'items.*.location_id' => ['nullable', 'integer', Rule::exists('locations', 'id')->where('station_id', $stationId)],
             'items.*.odometer_km' => ['nullable', 'integer', 'min:0', 'max:9999999'],
             ...EvidencePhotoRules::for(),
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'items.*.notes.required_unless' => 'Ajoutez une note : l’état constaté n’est pas « Bon ».',
+            'items.*.notes.required_if' => 'Ajoutez une note : elle décrit le travail à faire en maintenance.',
         ];
     }
 

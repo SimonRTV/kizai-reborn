@@ -10,6 +10,21 @@ use PHPUnit\Framework\TestCase;
  */
 class MaterialIntegrationSourceTest extends TestCase
 {
+    public function test_reservation_tabs_keep_form_inputs_mounted_and_preserve_the_scan_destination(): void
+    {
+        $page = $this->read('resources/js/pages/reservations/Show.vue');
+        $scan = $this->read('resources/js/pages/checkouts/Scan.vue');
+        $return = $this->read('resources/js/components/reservations/ReservationReturnPanel.vue');
+
+        $this->assertStringContainsString(':unmount-on-hide="false"', $page);
+        $this->assertStringContainsString("useEventListener('hashchange', openLinkedTab)", $page);
+        $this->assertStringContainsString("'#return-report'", $scan);
+        $this->assertStringContainsString('id="return-report"', $return);
+        $this->assertMatchesRegularExpression('/<TabsContent\s+v-if="showsReturn"\s+value="return-report">\s*<ReservationReturnPanel/', $page);
+        $this->assertStringContainsString(':initial-equipment-id="returnEquipmentId"', $page);
+        $this->assertMatchesRegularExpression('/<MobileQrScanner\s+v-if="active"/', $return);
+    }
+
     public function test_issued_reservation_lines_offer_to_report_a_problem_to_members_allowed_to(): void
     {
         $page = $this->read('resources/js/pages/reservations/Show.vue');
@@ -18,11 +33,11 @@ class MaterialIntegrationSourceTest extends TestCase
             "import ReportIssueDialog from '@/components/issues/ReportIssueDialog.vue';",
             'page.props.auth.can.reportIssues',
             '<ReportIssueDialog',
-            "canReportIssues && item.status === 'issued'",
             ':equipment-item="item.equipment_item"',
         ] as $needle) {
             $this->assertStringContainsString($needle, $page);
         }
+        $this->assertMatchesRegularExpression("/<ReportIssueDialog\\s+v-if=\"\\s*canReportIssues &&\\s+item\\.status === 'issued'\\s*\"/", $page);
 
         // The dialog sits next to the line link, not inside it (a button inside a link would navigate away).
         $line = substr($page, (int) strpos($page, 'v-for="item in reservation.items"'));

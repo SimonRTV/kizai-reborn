@@ -109,33 +109,34 @@ function date(value: string): string {
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-4xl flex-col gap-6 p-4 md:p-8"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader
             title="Notifications"
             description="Retrouvez les informations et les mises à jour qui vous concernent."
-        />
-        <div class="flex flex-wrap gap-2">
-            <Button variant="outline" as-child
-                ><Link :href="preferences()">Préférences</Link></Button
-            >
-            <Button
-                variant="outline"
-                :disabled="busy || page.props.notifications.unreadCount === 0"
-                @click="markAllAsRead"
-                >{{
-                    filters.station === null
-                        ? 'Tout marquer comme lu'
-                        : 'Tout marquer comme lu pour cette station'
-                }}</Button
-            >
-            <Button
-                variant="ghost"
-                @click="router.reload({ only: ['items', 'notifications'] })"
-                >Actualiser</Button
-            >
-        </div>
+        >
+            <template #actions>
+                <Button variant="outline" as-child
+                    ><Link :href="preferences()">Préférences</Link></Button
+                >
+                <Button
+                    variant="outline"
+                    :disabled="
+                        busy || page.props.notifications.unreadCount === 0
+                    "
+                    @click="markAllAsRead"
+                    >{{
+                        filters.station === null
+                            ? 'Tout marquer comme lu'
+                            : 'Tout marquer comme lu pour cette station'
+                    }}</Button
+                >
+                <Button
+                    variant="outline"
+                    @click="router.reload({ only: ['items', 'notifications'] })"
+                    >Actualiser</Button
+                >
+            </template>
+        </PageHeader>
         <form
             class="admin-panel flex flex-wrap items-end gap-4 rounded-2xl border p-6"
             @submit.prevent="filter"
@@ -246,7 +247,7 @@ function date(value: string): string {
                         ></Button
                     >
                     <Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         :disabled="busy"
                         @click="mark(item)"
@@ -257,7 +258,7 @@ function date(value: string): string {
                         }}</Button
                     >
                     <Button
-                        variant="ghost"
+                        variant="outline"
                         size="sm"
                         :disabled="busy"
                         @click="
@@ -273,7 +274,11 @@ function date(value: string): string {
             class="flex items-center justify-between gap-3"
             aria-label="Pagination des notifications"
         >
-            <Button v-if="items.current_page > 1" variant="outline" as-child
+            <Button
+                v-if="items.current_page > 1"
+                variant="outline"
+                size="sm"
+                as-child
                 ><Link
                     :href="
                         index({
@@ -289,6 +294,7 @@ function date(value: string): string {
             <Button
                 v-if="items.current_page < items.last_page"
                 variant="outline"
+                size="sm"
                 as-child
                 ><Link
                     :href="

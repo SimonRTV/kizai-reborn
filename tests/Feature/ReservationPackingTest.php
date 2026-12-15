@@ -142,9 +142,9 @@ class ReservationPackingTest extends TestCase
 
         $this->actingAs($this->manager)
             ->postJson(route('reservations.packing.scans.store', $this->reservation), ['code' => 'CAM-OUT'])
-            ->assertJsonValidationErrors(['code' => 'Le matériel CAM-OUT n’est plus disponible pour la préparation.']);
+            ->assertJsonValidationErrors(['code' => 'Le matériel CAM-OUT est déjà sorti : enregistrez d’abord son retour.']);
         $this->postJson(route('reservations.packing.scans.store', $this->reservation), ['code' => 'CAM-BENCH'])
-            ->assertJsonValidationErrors(['code' => 'Le matériel CAM-BENCH n’est plus disponible pour la préparation.']);
+            ->assertJsonValidationErrors(['code' => 'Le matériel CAM-BENCH est en maintenance : il doit être remis en service avant de sortir.']);
 
         $this->assertNull($outLine->fresh()?->prepared_at);
         $this->assertSame(0, LedgerEntry::query()->count());

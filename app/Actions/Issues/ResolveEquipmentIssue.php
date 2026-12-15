@@ -33,6 +33,7 @@ use Illuminate\Validation\ValidationException;
  * service or an item that upcoming reservations still expect cannot be retired, the actor needs the
  * `retire` ability, `retired_at` is set and the item leaves its kits.
  * The final vendor and cost are kept on the issue, and resolving a preventive issue rolls its plan forward.
+ * A lost item retired from the inventory may be marked replaced, optionally naming the item that replaced it.
  */
 class ResolveEquipmentIssue
 {
@@ -58,7 +59,7 @@ class ResolveEquipmentIssue
     ) {}
 
     /**
-     * @param  array{condition: string, lifecycle_status: string, location_id?: int|null, resolution_notes: string, vendor?: string|null, cost_cents?: int|null}  $data
+     * @param  array{condition: string, lifecycle_status: string, location_id?: int|null, resolution_notes: string, vendor?: string|null, cost_cents?: int|null, is_replaced?: bool, replacement_equipment_item_id?: string|null}  $data  `is_replaced`: a lost item retired from the inventory was replaced (by `replacement_equipment_item_id` when known)
      */
     public function handle(EquipmentIssue $issue, User $actor, array $data): EquipmentIssue
     {
@@ -133,6 +134,8 @@ class ResolveEquipmentIssue
                 'resolved_at' => now(),
                 'vendor' => $data['vendor'] ?? $issue->vendor,
                 'cost_cents' => $data['cost_cents'] ?? $issue->cost_cents,
+                'is_replaced' => $data['is_replaced'] ?? false,
+                'replacement_equipment_item_id' => $data['replacement_equipment_item_id'] ?? null,
             ]);
 
             if ($issue->type === EquipmentIssueType::Preventive && $issue->maintenancePlan !== null) {
@@ -154,6 +157,8 @@ class ResolveEquipmentIssue
                     'vendor' => $issue->vendor,
                     'cost_cents' => $issue->cost_cents,
                     'plan_id' => $issue->maintenance_plan_id,
+                    'replaced' => $issue->is_replaced ?: null,
+                    'replacement_equipment_item_id' => $issue->replacement_equipment_item_id,
                 ], fn (mixed $value): bool => $value !== null)],
             );
 

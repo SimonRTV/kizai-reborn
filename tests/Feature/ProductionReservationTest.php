@@ -606,6 +606,47 @@ class ProductionReservationTest extends TestCase
         $this->actingAs($this->manager)->get(route('productions.manifest.pdf', $this->production))->assertOk();
     }
 
+    public function test_a_single_reservation_manifest_downloads_as_a_pdf(): void
+    {
+        $camera = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'CAM-01', 'name' => 'Caméra d’épaule', 'replacement_value_cents' => 1_250_000]);
+        $reservation = $this->reservation($this->borrower, 'approved', [
+            'production_id' => $this->production->id,
+            'title' => 'Plateau samedi',
+            'destination' => 'Stade de Genève',
+        ], [$camera]);
+
+        $response = $this->actingAs($this->borrower)->get(route('reservations.manifest.pdf', $reservation));
+
+        $response->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Disposition', 'attachment; filename="manifeste-plateau-samedi.pdf"');
+        $this->assertStringStartsWith('%PDF-', (string) $response->getContent());
+
+        $reservation->load(['station', 'production', 'items.equipmentItem.category']);
+        $data = app(ExportProductionManifestPdf::class)->reservationData($reservation, $this->borrower);
+
+        $this->assertSame('Plateau samedi', $data['title']);
+        $this->assertSame('Match de samedi', $data['client']);
+        $this->assertSame('12.12.2026', $data['days']);
+        $this->assertSame('Stade de Genève', $data['location']);
+        $this->assertSame(['CAM-01'], array_column($data['rows'], 'asset_tag'));
+        $this->assertSame(1, $data['reservations_count']);
+        $this->assertStringNotContainsString('CHF', view(ExportProductionManifestPdf::VIEW, $data)->render());
+
+        $empty = $this->reservation($this->borrower, 'approved');
+        $empty->load(['station', 'production', 'items.equipmentItem.category']);
+        $this->assertStringContainsString('Aucun matériel dans cette réservation.', view(ExportProductionManifestPdf::VIEW, app(ExportProductionManifestPdf::class)->reservationData($empty, $this->borrower))->render());
+    }
+
+    public function test_the_reservation_pdf_manifest_respects_access(): void
+    {
+        $reservation = $this->reservation($this->borrower, 'approved');
+        $foreign = Reservation::factory()->for($this->createStation())->create();
+
+        $this->actingAs($this->outsider)->get(route('reservations.manifest.pdf', $reservation))->assertForbidden();
+        $this->actingAs($this->borrower)->get(route('reservations.manifest.pdf', $foreign))->assertNotFound();
+    }
+
     public function test_the_pdf_manifest_route_only_exports_what_the_user_may_see(): void
     {
         $mine = EquipmentItem::factory()->for($this->station)->create(['replacement_value_cents' => 1_250_000]);

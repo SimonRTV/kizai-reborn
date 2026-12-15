@@ -6,7 +6,9 @@ use App\Enums\EquipmentCondition;
 use App\Enums\ReservationItemStatus;
 use App\Models\Production;
 use App\Models\Reservation;
+use App\Models\Station;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Dompdf\Dompdf;
 use Dompdf\Options;
 use Illuminate\Database\Eloquent\Collection;
@@ -23,7 +25,7 @@ use Illuminate\Support\Facades\File;
  * @phpstan-import-type ManifestRow from ProductionManifest
  *
  * @phpstan-type PdfRow array{asset_tag: string, name: string, category: string|null, model: string, serial_number: string, kits: string, condition: string, status: string, not_issued: bool}
- * @phpstan-type PdfData array{station: string, title: string, client: string|null, days: string, location: string|null, generated_at: string, generated_by: string, rows: list<PdfRow>, reservations_count: int, not_issued_count: int}
+ * @phpstan-type PdfData array{station: string, title: string, client: string|null, days: string, location: string|null, generated_at: string, generated_by: string, rows: list<PdfRow>, reservations_count: int, not_issued_count: int, empty_message: string}
  */
 class ExportProductionManifestPdf
 {
@@ -38,7 +40,24 @@ class ExportProductionManifestPdf
      */
     public function handle(Production $production, Collection $reservations, string $filename, User $generatedBy): Response
     {
-        $data = $this->data($production, $reservations, $generatedBy);
+        return $this->download($this->data($production, $reservations, $generatedBy), $filename);
+    }
+
+    /**
+     * The manifest of a single reservation, as the same document.
+     *
+     * @param  Reservation  $reservation  With `station`, `production` and `items.equipmentItem.category`.
+     */
+    public function handleReservation(Reservation $reservation, string $filename, User $generatedBy): Response
+    {
+        return $this->download($this->reservationData($reservation, $generatedBy), $filename);
+    }
+
+    /**
+     * @param  PdfData  $data
+     */
+    private function download(array $data, string $filename): Response
+    {
         abort_if(count($data['rows']) > self::MAX_ROWS, 422, 'Ce manifeste dépasse 2 000 éléments : utilisez l’export CSV.');
 
         return response($this->render(view(self::VIEW, $data)->render(), $data['title']), 200, [
@@ -57,18 +76,66 @@ class ExportProductionManifestPdf
      */
     public function data(Production $production, Collection $reservations, User $generatedBy): array
     {
-        $station = $production->station;
+        return $this->build(
+            $production->station,
+            filled($production->code) ? "{$production->code} · {$production->name}" : $production->name,
+            $production->client,
+            $this->days($production->starts_on, $production->ends_on),
+            $production->location_name,
+            $reservations,
+            $generatedBy,
+            'Aucun matériel réservé pour cette production.',
+        );
+    }
+
+    /**
+     * What the document of a single reservation shows: its title, its period and its destination.
+     *
+     * @param  Reservation  $reservation  With `station`, `production` and `items.equipmentItem.category`.
+     * @return PdfData
+     */
+    public function reservationData(Reservation $reservation, User $generatedBy): array
+    {
+        $station = $reservation->station;
+        $timezone = $station->timezone;
+
+        return $this->build(
+            $station,
+            $reservation->title,
+            $reservation->production?->name,
+            $this->days($reservation->starts_at->copy()->setTimezone($timezone), $reservation->ends_at->copy()->setTimezone($timezone)),
+            filled($reservation->destination) ? $reservation->destination : null,
+            new Collection([$reservation]),
+            $generatedBy,
+            'Aucun matériel dans cette réservation.',
+        );
+    }
+
+    /**
+     * « 12.12.2026 » for a single day, « 12.12.2026 – 13.12.2026 » otherwise.
+     */
+    private function days(CarbonInterface $startsOn, CarbonInterface $endsOn): string
+    {
+        return $startsOn->isSameDay($endsOn)
+            ? $startsOn->format('d.m.Y')
+            : $startsOn->format('d.m.Y').' – '.$endsOn->format('d.m.Y');
+    }
+
+    /**
+     * @param  Collection<int, Reservation>  $reservations  With `items.equipmentItem.category`.
+     * @return PdfData
+     */
+    private function build(Station $station, string $title, ?string $client, string $days, ?string $location, Collection $reservations, User $generatedBy, string $emptyMessage): array
+    {
         $rows = $this->manifest->rows($reservations, false);
         $notIssued = ReservationItemStatus::NotIssued->value;
 
         return [
             'station' => $station->name,
-            'title' => filled($production->code) ? "{$production->code} · {$production->name}" : $production->name,
-            'client' => $production->client,
-            'days' => $production->starts_on->isSameDay($production->ends_on)
-                ? $production->starts_on->format('d.m.Y')
-                : $production->starts_on->format('d.m.Y').' – '.$production->ends_on->format('d.m.Y'),
-            'location' => $production->location_name,
+            'title' => $title,
+            'client' => $client,
+            'days' => $days,
+            'location' => $location,
             'generated_at' => now($station->timezone)->format('d.m.Y à H:i'),
             'generated_by' => $generatedBy->name,
             'rows' => array_map(fn (array $row): array => [
@@ -84,6 +151,7 @@ class ExportProductionManifestPdf
             ], $rows),
             'reservations_count' => $reservations->count(),
             'not_issued_count' => count(array_filter($rows, fn (array $row): bool => $row['line_status'] === $notIssued)),
+            'empty_message' => $emptyMessage,
         ];
     }
 

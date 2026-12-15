@@ -26,7 +26,7 @@ const conditionOptions: Array<{ value: EquipmentCondition; label: string }> = [
     { value: 'worn', label: 'Usé mais utilisable' },
     { value: 'damaged_usable', label: 'Endommagé mais utilisable' },
     { value: 'unusable', label: 'Inutilisable' },
-    { value: 'missing', label: 'Manquant' },
+    { value: 'missing', label: 'Perdu / manquant' },
 ];
 </script>
 

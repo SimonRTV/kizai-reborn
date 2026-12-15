@@ -83,7 +83,6 @@ onBeforeUnmount(() => {
             v-else
             type="button"
             variant="outline"
-            size="sm"
             data-test="pwa-install"
             @click="install"
         >

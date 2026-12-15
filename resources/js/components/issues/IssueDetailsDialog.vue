@@ -49,12 +49,7 @@ function costValue(cents: number | null | undefined): string {
 <template>
     <AlertDialog v-model:open="open">
         <AlertDialogTrigger as-child>
-            <Button
-                type="button"
-                variant="outline"
-                :size="size ?? 'sm'"
-                class="min-h-11 sm:min-h-9"
-            >
+            <Button type="button" variant="outline" :size="size ?? 'sm'">
                 <ClipboardList class="size-4" />Suivi
             </Button>
         </AlertDialogTrigger>

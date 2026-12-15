@@ -26,9 +26,7 @@ defineOptions({
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Nouveau rôle"
                 description="Créez un profil d’accès et attribuez-lui des autorisations."

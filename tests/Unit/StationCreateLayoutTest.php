@@ -55,7 +55,8 @@ class StationCreateLayoutTest extends TestCase
     {
         $component = $this->component();
 
-        $this->assertSame(1, substr_count($component, '<h1'));
+        $this->assertSame(1, substr_count($component, '<PageHeader'));
+        $this->assertSame(0, substr_count($component, '<h1'));
         $this->assertStringNotContainsString('<CardTitle', $component);
     }
 

@@ -244,9 +244,8 @@ function saveLink(): void {
                 )"
                 :key="tool.active"
                 type="button"
-                size="icon"
-                class="size-8"
-                :variant="editor?.isActive(tool.active) ? 'secondary' : 'ghost'"
+                size="icon-sm"
+                :variant="editor?.isActive(tool.active) ? 'outline' : 'ghost'"
                 :aria-pressed="editor?.isActive(tool.active) ?? false"
                 :title="tool.label"
                 :aria-label="tool.label"
@@ -258,9 +257,8 @@ function saveLink(): void {
             <span class="mx-1 h-5 border-l" aria-hidden="true" />
             <Button
                 type="button"
-                size="icon"
+                size="icon-sm"
                 variant="ghost"
-                class="size-8"
                 title="Ajouter ou modifier un lien"
                 aria-label="Ajouter ou modifier un lien"
                 :disabled="disabled || !editor"
@@ -272,8 +270,7 @@ function saveLink(): void {
                     <Button
                         type="button"
                         variant="ghost"
-                        size="icon"
-                        class="size-8"
+                        size="icon-sm"
                         aria-label="Plus de mise en forme"
                         title="Plus de mise en forme"
                         :disabled="disabled || !editor"
@@ -331,9 +328,8 @@ function saveLink(): void {
             <span class="mx-1 h-5 border-l" aria-hidden="true" />
             <Button
                 type="button"
-                size="icon"
+                size="icon-sm"
                 variant="ghost"
-                class="size-8"
                 title="Annuler (⌘/Ctrl+Z)"
                 aria-label="Annuler la dernière modification"
                 :disabled="disabled || !editor?.can().undo()"
@@ -342,9 +338,8 @@ function saveLink(): void {
             /></Button>
             <Button
                 type="button"
-                size="icon"
+                size="icon-sm"
                 variant="ghost"
-                class="size-8"
                 title="Rétablir (⌘/Ctrl+Maj+Z)"
                 aria-label="Rétablir la modification"
                 :disabled="disabled || !editor?.can().redo()"

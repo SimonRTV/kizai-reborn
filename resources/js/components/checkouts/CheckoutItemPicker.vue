@@ -317,7 +317,6 @@ onBeforeUnmount(() => {
             <Button
                 type="submit"
                 variant="outline"
-                class="min-h-11"
                 :disabled="lookupHttp.processing"
             >
                 <Spinner v-if="lookupHttp.processing" />Rechercher dans

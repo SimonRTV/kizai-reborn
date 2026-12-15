@@ -6,6 +6,7 @@ import {
     show as productionShow,
 } from '@/actions/App/Http/Controllers/ProductionController';
 import StatusBadge from '@/components/material/StatusBadge.vue';
+import { Button } from '@/components/ui/button';
 import {
     formatProductionDays,
     productionPhaseLabels,
@@ -66,12 +67,14 @@ defineProps<{
                     </p>
                 </div>
             </div>
-            <Link
-                :href="productionsIndex()"
-                class="text-primary inline-flex min-h-11 shrink-0 items-center gap-1 text-xs font-semibold"
-            >
-                Toutes<ArrowRight class="size-4" aria-hidden="true" />
-            </Link>
+            <Button as-child variant="outline" size="sm" class="shrink-0">
+                <Link :href="productionsIndex()">
+                    Toutes<ArrowRight
+                        data-icon="inline-end"
+                        aria-hidden="true"
+                    />
+                </Link>
+            </Button>
         </div>
         <ul class="divide-y">
             <li v-for="production in productions" :key="production.id">

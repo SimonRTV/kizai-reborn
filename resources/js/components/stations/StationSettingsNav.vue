@@ -21,7 +21,7 @@ const { isCurrentUrl } = useCurrentUrl();
             v-for="section in sections"
             :key="section.key"
             variant="ghost"
-            class="admin-settings-link min-h-11 px-4"
+            class="admin-settings-link"
             as-child
         >
             <Link

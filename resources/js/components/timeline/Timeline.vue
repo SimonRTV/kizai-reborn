@@ -941,7 +941,7 @@ onBeforeUnmount(() => {
                             <Button
                                 variant="ghost"
                                 size="sm"
-                                class="min-w-0 shrink px-2 text-base font-medium tabular-nums"
+                                class="min-w-0 shrink tabular-nums"
                                 title="Aller à une date"
                             >
                                 <CalendarDays
@@ -982,11 +982,13 @@ onBeforeUnmount(() => {
                         v-if="flagged.length"
                         variant="outline"
                         size="sm"
-                        class="text-destructive"
                         :title="`${text.flagged} : aller au suivant`"
                         @click="nextFlag"
                     >
-                        <AlertTriangle data-icon="inline-start" />
+                        <AlertTriangle
+                            data-icon="inline-start"
+                            class="text-destructive"
+                        />
                         {{ text.flaggedCount(flagged.length) }}
                     </Button>
 
@@ -1001,9 +1003,8 @@ onBeforeUnmount(() => {
                             type="button"
                             size="sm"
                             :variant="
-                                preset === option.key ? 'secondary' : 'ghost'
+                                preset === option.key ? 'outline' : 'ghost'
                             "
-                            class="h-7 px-2.5 shadow-none"
                             :aria-pressed="preset === option.key"
                             @click="glideZoom(option.days)"
                         >
@@ -1224,7 +1225,6 @@ onBeforeUnmount(() => {
                                 <Button
                                     variant="ghost"
                                     size="icon-sm"
-                                    class="size-6"
                                     :aria-label="
                                         allCollapsed
                                             ? 'Tout déplier'

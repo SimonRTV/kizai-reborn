@@ -501,7 +501,7 @@ class VehicleLoadoutLeftOutTest extends TestCase
         $this->actingAs($this->manager)
             ->postJson(route('reservations.packing.scans.store', $reservation), ['code' => $kitTag])
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['code' => 'Le matériel VAN-01 n’est plus disponible pour la préparation.']);
+            ->assertJsonValidationErrors(['code' => 'Le matériel VAN-01 est en maintenance : il doit être remis en service avant de sortir.']);
     }
 
     public function test_a_left_out_fitted_item_repaired_before_the_approval_is_booked_again(): void

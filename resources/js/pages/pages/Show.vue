@@ -24,6 +24,7 @@ import {
     show,
 } from '@/actions/App/Http/Controllers/PageController';
 import { index as historyIndex } from '@/actions/App/Http/Controllers/PageRevisionController';
+import { PageHeader } from '@/components/application';
 import DeletePageButton from '@/components/pages/DeletePageButton.vue';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -114,29 +115,30 @@ setLayoutProps({
                 : ''
         "
     >
-        <header
-            class="bg-background/95 sticky top-0 z-20 border-b backdrop-blur"
+        <Button
+            v-if="readingMode"
+            type="button"
+            variant="outline"
+            size="sm"
+            class="fixed right-4 bottom-4 z-30"
+            @click="readingMode = false"
+            ><Minimize2 class="size-4" />Quitter le mode lecture</Button
         >
-            <div
-                class="mx-auto flex w-full max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-8"
+        <main class="admin-page flex flex-1 flex-col">
+            <PageHeader
+                title="Lecture de la page"
+                :description="
+                    readingMode
+                        ? 'Mode lecture · Échap pour quitter'
+                        : 'Contenu et pièces jointes'
+                "
             >
-                <div class="flex items-center gap-3">
-                    <Button variant="outline" size="icon" as-child
-                        ><Link :href="index()" aria-label="Retour aux pages"
-                            ><ArrowLeft class="size-4" /></Link
-                    ></Button>
-                    <div>
-                        <p class="text-sm font-semibold">Lecture de la page</p>
-                        <p class="text-muted-foreground mt-0.5 text-xs">
-                            {{
-                                readingMode
-                                    ? 'Mode lecture · Échap pour quitter'
-                                    : 'Contenu et pièces jointes'
-                            }}
-                        </p>
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-2">
+                <template #actions>
+                    <Button variant="outline" as-child
+                        ><Link :href="index()"
+                            ><ArrowLeft class="size-4" />Retour aux pages</Link
+                        ></Button
+                    >
                     <Button
                         type="button"
                         variant="outline"
@@ -307,13 +309,11 @@ setLayoutProps({
                             ><Edit3 class="size-4" />Modifier</Link
                         ></Button
                     >
-                </div>
-            </div>
-        </header>
+                </template>
+            </PageHeader>
 
-        <main class="mx-auto w-full max-w-5xl p-4 sm:p-6 lg:p-8">
             <article
-                class="bg-background rounded-2xl border px-6 py-8 shadow-xs sm:px-12 sm:py-12 lg:px-16 lg:py-14"
+                class="bg-background mx-auto w-full max-w-5xl rounded-2xl border px-6 py-8 shadow-xs sm:px-12 sm:py-12 lg:px-16 lg:py-14"
                 aria-labelledby="page-title"
             >
                 <div class="mx-auto max-w-[68ch]">
@@ -350,12 +350,12 @@ setLayoutProps({
                                 min de lecture</span
                             >
                         </div>
-                        <h1
+                        <h2
                             id="page-title"
                             class="text-3xl leading-[1.12] font-semibold tracking-tight text-balance break-words sm:text-4xl lg:text-5xl"
                         >
                             {{ page.title }}
-                        </h1>
+                        </h2>
                         <p
                             v-if="page.excerpt"
                             class="text-muted-foreground text-lg leading-relaxed text-pretty break-words sm:text-xl"
@@ -379,9 +379,9 @@ setLayoutProps({
                     />
                     <div v-else class="flex flex-col items-start gap-3 py-10">
                         <BookOpen class="text-muted-foreground size-7" />
-                        <h2 class="text-lg font-medium">
+                        <h3 class="text-lg font-medium">
                             Cette page attend son contenu
-                        </h2>
+                        </h3>
                         <p class="text-muted-foreground text-sm">
                             {{
                                 canUpdate
@@ -389,7 +389,7 @@ setLayoutProps({
                                     : 'Aucun contenu n’a encore été ajouté à cette page.'
                             }}
                         </p>
-                        <Button v-if="canUpdate" variant="outline" as-child
+                        <Button v-if="canUpdate" as-child
                             ><Link :href="edit(page.id)"
                                 ><Edit3 class="size-4" />Rédiger la page</Link
                             ></Button
@@ -401,7 +401,7 @@ setLayoutProps({
                         class="mt-10 space-y-4 border-t pt-8"
                         aria-labelledby="attachments-title"
                     >
-                        <h2
+                        <h3
                             id="attachments-title"
                             class="flex items-center gap-2 text-base font-semibold"
                         >
@@ -411,7 +411,7 @@ setLayoutProps({
                             <span class="text-muted-foreground font-normal"
                                 >({{ attachments.length }})</span
                             >
-                        </h2>
+                        </h3>
                         <ul class="space-y-3">
                             <li v-for="file in attachments" :key="file.id">
                                 <a

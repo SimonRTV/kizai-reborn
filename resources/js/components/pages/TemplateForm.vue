@@ -112,7 +112,7 @@ function submit(): void {
                     <Button
                         type="button"
                         variant="ghost"
-                        size="icon"
+                        size="icon-sm"
                         :disabled="index === 0"
                         aria-label="Monter le groupe"
                         @click="move(index, -1)"
@@ -120,7 +120,7 @@ function submit(): void {
                     ><Button
                         type="button"
                         variant="ghost"
-                        size="icon"
+                        size="icon-sm"
                         :disabled="index === form.field_set_ids.length - 1"
                         aria-label="Descendre le groupe"
                         @click="move(index, 1)"

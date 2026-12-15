@@ -40,16 +40,16 @@ withDefaults(defineProps<{ breadcrumbs?: BreadcrumbItem[] }>(), {
         <div class="flex shrink-0 items-center gap-2">
             <Button
                 v-if="page.props.features.public_site"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 class="mr-2 hidden sm:inline-flex"
                 as-child
             >
                 <Link :href="home()"
-                    >Voir le site <ArrowUpRight class="size-3.5"
+                    >Voir le site <ArrowUpRight class="size-4"
                 /></Link>
             </Button>
-            <Button variant="outline" size="icon" class="rounded-full" as-child>
+            <Button variant="ghost" size="icon" as-child>
                 <Link
                     :href="editAppearance()"
                     aria-label="Personnaliser l’apparence"

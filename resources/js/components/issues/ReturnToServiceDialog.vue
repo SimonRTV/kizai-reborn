@@ -78,12 +78,7 @@ const isCheckedOut = computed(
     >
         <AlertDialog v-model:open="open">
             <AlertDialogTrigger as-child>
-                <Button
-                    type="button"
-                    variant="outline"
-                    :size="size"
-                    class="min-h-11 sm:min-h-9"
-                >
+                <Button type="button" variant="outline" :size="size">
                     <RotateCcw class="size-4" />Remettre en service
                 </Button>
             </AlertDialogTrigger>

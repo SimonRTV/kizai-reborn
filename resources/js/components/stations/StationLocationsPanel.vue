@@ -217,9 +217,8 @@ function deactivationDescription(
                             >
                                 <Button
                                     type="button"
-                                    size="icon"
+                                    size="icon-sm"
                                     variant="ghost"
-                                    class="text-muted-foreground"
                                     :aria-label="`Modifier ${location.name}`"
                                     @click="edit(location, $event)"
                                     ><Pencil class="size-4"

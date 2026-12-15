@@ -2,6 +2,7 @@
 
 namespace App\Actions\Reservations;
 
+use App\Actions\Checkouts\DescribeEquipmentUnavailability;
 use App\Actions\Equipment\EquipmentScanResolver;
 use App\Actions\Ledger\RecordLedgerEntry;
 use App\Actions\Vehicles\VehicleLoadoutAvailability;
@@ -31,6 +32,7 @@ class PrepareReservationItems
         private EquipmentScanResolver $scanResolver,
         private RecordLedgerEntry $ledger,
         private VehicleLoadoutAvailability $loadouts,
+        private DescribeEquipmentUnavailability $unavailability,
     ) {}
 
     public function handle(Reservation $reservation, User $actor, string $code): Reservation
@@ -72,7 +74,8 @@ class PrepareReservationItems
 
                 if ($item->lifecycle_status !== EquipmentLifecycleStatus::Active
                     || $item->custody_status !== EquipmentCustodyStatus::Available) {
-                    throw ValidationException::withMessages(['code' => "Le matériel {$item->asset_tag} n’est plus disponible pour la préparation."]);
+                    throw ValidationException::withMessages(['code' => $this->unavailability->reason($item, $reservation->station, $actor)
+                        ?? "Le matériel {$item->asset_tag} n’est plus disponible pour la préparation."]);
                 }
             }
 

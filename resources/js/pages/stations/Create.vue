@@ -2,6 +2,7 @@
 import { Form } from '@inertiajs/vue3';
 import { Building2 } from '@lucide/vue';
 import StationController from '@/actions/App/Http/Controllers/StationController';
+import { PageHeader } from '@/components/application';
 import InputError from '@/components/InputError.vue';
 import TimezoneSelect from '@/components/stations/TimezoneSelect.vue';
 import { Button } from '@/components/ui/button';
@@ -28,10 +29,12 @@ defineProps<{ defaultTimezone: string; timezones: string[] }>();
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-3xl flex-1 items-center p-4 md:p-8"
-        >
-            <Card class="w-full gap-0 overflow-hidden py-0 shadow-sm">
+        <main class="admin-page flex flex-1 flex-col">
+            <PageHeader title="Créer une station" />
+
+            <Card
+                class="mx-auto w-full max-w-3xl gap-0 overflow-hidden py-0 shadow-sm"
+            >
                 <CardHeader
                     class="bg-kizai-deep-jade border-b p-6 text-white md:p-8"
                 >
@@ -40,12 +43,12 @@ defineProps<{ defaultTimezone: string; timezones: string[] }>();
                     >
                         <Building2 class="size-6" />
                     </div>
-                    <h1
+                    <h2
                         data-slot="card-title"
                         class="text-2xl leading-none font-semibold"
                     >
                         Créez l’espace de travail de votre station
-                    </h1>
+                    </h2>
                     <CardDescription class="text-white/70">
                         Le matériel, les réservations, les emplacements et
                         l’historique des gardes restent isolés dans cet espace.

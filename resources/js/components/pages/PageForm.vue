@@ -406,19 +406,19 @@ onUnmounted(() => removeNavigationListener?.());
                         >
                             <Button
                                 type="button"
-                                :variant="preview ? 'ghost' : 'secondary'"
+                                :variant="preview ? 'ghost' : 'outline'"
                                 size="sm"
                                 :aria-pressed="!preview"
                                 @click="preview = false"
-                                ><PenLine class="size-3.5" />Rédiger</Button
+                                ><PenLine class="size-4" />Rédiger</Button
                             >
                             <Button
                                 type="button"
-                                :variant="preview ? 'secondary' : 'ghost'"
+                                :variant="preview ? 'outline' : 'ghost'"
                                 size="sm"
                                 :aria-pressed="preview"
                                 @click="preview = true"
-                                ><Eye class="size-3.5" />Aperçu du texte</Button
+                                ><Eye class="size-4" />Aperçu du texte</Button
                             >
                         </div>
                         <span

@@ -427,6 +427,14 @@ function openReservation(info: EventClickInfo): void {
     }
 }
 
+/** A calendar date (`Y-m-d`), formatted without a timezone shift. */
+function formatRentalDay(value: string): string {
+    return new Intl.DateTimeFormat('fr-CH', {
+        dateStyle: 'medium',
+        timeZone: 'UTC',
+    }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`));
+}
+
 function retire(): void {
     router.delete(EquipmentItemController.destroy(props.equipmentItem.id), {
         preserveScroll: true,
@@ -480,9 +488,7 @@ onBeforeUnmount(() => {
 
 <template>
     <div class="flex flex-1 flex-col">
-        <main
-            class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-        >
+        <main class="admin-page flex flex-1 flex-col">
             <PageHeader :title="equipmentItem.name">
                 <template #meta>
                     <p
@@ -492,6 +498,16 @@ onBeforeUnmount(() => {
                     </p>
                     <p v-if="modelLabel" class="text-muted-foreground text-sm">
                         {{ modelLabel }}
+                    </p>
+                    <p
+                        v-if="equipmentItem.is_external_rental"
+                        class="text-kizai-mustard text-sm font-medium"
+                    >
+                        Location externe{{
+                            equipmentItem.rental_due_back_on
+                                ? ` · à rendre au loueur le ${formatRentalDay(equipmentItem.rental_due_back_on)}`
+                                : ''
+                        }}
                     </p>
                 </template>
                 <template #actions>
@@ -516,7 +532,6 @@ onBeforeUnmount(() => {
                         v-if="permissions.printLabels"
                         as-child
                         variant="outline"
-                        class="min-h-11 sm:min-h-9"
                     >
                         <a
                             :href="
@@ -533,11 +548,7 @@ onBeforeUnmount(() => {
                             l’étiquette QR
                         </a>
                     </Button>
-                    <Button
-                        v-if="permissions.update"
-                        as-child
-                        class="min-h-11 sm:min-h-9"
-                    >
+                    <Button v-if="permissions.update" as-child>
                         <Link
                             :href="
                                 EquipmentItemController.edit(equipmentItem.id)
@@ -755,7 +766,7 @@ onBeforeUnmount(() => {
                             as-child
                             size="sm"
                             :variant="
-                                activeTab === 'calendar' ? 'secondary' : 'ghost'
+                                activeTab === 'calendar' ? 'outline' : 'ghost'
                             "
                         >
                             <a
@@ -777,7 +788,7 @@ onBeforeUnmount(() => {
                             as-child
                             size="sm"
                             :variant="
-                                activeTab === 'history' ? 'secondary' : 'ghost'
+                                activeTab === 'history' ? 'outline' : 'ghost'
                             "
                         >
                             <a
@@ -798,7 +809,7 @@ onBeforeUnmount(() => {
                             as-child
                             size="sm"
                             :variant="
-                                activeTab === 'ledger' ? 'secondary' : 'ghost'
+                                activeTab === 'ledger' ? 'outline' : 'ghost'
                             "
                         >
                             <a
@@ -854,8 +865,8 @@ onBeforeUnmount(() => {
                             >
                                 <div class="flex items-center gap-1">
                                     <Button
-                                        variant="outline"
-                                        size="icon"
+                                        variant="ghost"
+                                        size="icon-sm"
                                         @click="moveMonth(-1)"
                                     >
                                         <ChevronLeft class="size-4" />
@@ -864,8 +875,8 @@ onBeforeUnmount(() => {
                                         </span>
                                     </Button>
                                     <Button
-                                        variant="outline"
-                                        size="icon"
+                                        variant="ghost"
+                                        size="icon-sm"
                                         @click="moveMonth(1)"
                                     >
                                         <ChevronRight class="size-4" />
@@ -879,7 +890,11 @@ onBeforeUnmount(() => {
                                 >
                                     {{ calendarTitle }}
                                 </h3>
-                                <Button variant="outline" @click="goToToday">
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    @click="goToToday"
+                                >
                                     Aujourd’hui
                                 </Button>
                             </div>
@@ -893,10 +908,9 @@ onBeforeUnmount(() => {
                                     size="sm"
                                     :variant="
                                         calendarView === 'dayGridMonth'
-                                            ? 'secondary'
+                                            ? 'outline'
                                             : 'ghost'
                                     "
-                                    class="shadow-none"
                                     :aria-pressed="
                                         calendarView === 'dayGridMonth'
                                     "
@@ -909,10 +923,9 @@ onBeforeUnmount(() => {
                                     size="sm"
                                     :variant="
                                         calendarView === 'listMonth'
-                                            ? 'secondary'
+                                            ? 'outline'
                                             : 'ghost'
                                     "
-                                    class="shadow-none"
                                     :aria-pressed="calendarView === 'listMonth'"
                                     @click="changeView('listMonth')"
                                 >
@@ -1140,17 +1153,28 @@ onBeforeUnmount(() => {
                 <ConfirmationAction
                     v-else
                     v-model:open="retireOpen"
-                    title="Retirer ce matériel du service ?"
-                    :description="`${equipmentItem.name} ne sera plus disponible à la réservation${equipmentItem.kits?.[0] ? ` et sortira du kit « ${equipmentItem.kits[0].name} »` : ''}. Son historique sera conservé et il pourra être réactivé.`"
-                    confirm-label="Retirer du service"
+                    :title="
+                        equipmentItem.is_external_rental
+                            ? 'Marquer ce matériel comme rendu au loueur ?'
+                            : 'Retirer ce matériel du service ?'
+                    "
+                    :description="`${equipmentItem.name} ne sera plus disponible à la réservation${equipmentItem.kits?.[0] ? ` et sortira du kit « ${equipmentItem.kits[0].name} »` : ''}. Il disparaît du catalogue, son historique sera conservé et il pourra être réactivé.`"
+                    :confirm-label="
+                        equipmentItem.is_external_rental
+                            ? 'Rendu au loueur'
+                            : 'Retirer du service'
+                    "
                     pending-label="Retrait…"
                     :processing="retiring"
                     @confirm="retire"
                 >
                     <template #trigger>
                         <Button type="button" variant="destructive">
-                            <Trash2 data-icon="inline-start" />Retirer le
-                            matériel du service
+                            <Trash2 data-icon="inline-start" />{{
+                                equipmentItem.is_external_rental
+                                    ? 'Rendu au loueur'
+                                    : 'Retirer le matériel du service'
+                            }}
                         </Button>
                     </template>
                 </ConfirmationAction>

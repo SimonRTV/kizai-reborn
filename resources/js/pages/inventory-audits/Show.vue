@@ -212,17 +212,7 @@ async function recordCode(code: string): Promise<void> {
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 pb-28 md:p-6 md:pb-12 lg:p-8"
-    >
-        <div>
-            <Button as-child variant="ghost" size="sm" class="-ml-3">
-                <Link :href="InventoryAuditController.index()"
-                    ><ArrowLeft class="size-4" />Inventaires</Link
-                >
-            </Button>
-        </div>
-
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader :title="audit.name">
             <template #badge>
                 <StatusBadge :value="audit.status" />
@@ -237,8 +227,13 @@ async function recordCode(code: string): Promise<void> {
                     · {{ dateFormatter.format(new Date(audit.started_at)) }}
                 </p>
             </template>
-            <template v-if="isOpen" #actions>
-                <PwaInstallButton />
+            <template #actions>
+                <Button as-child variant="outline">
+                    <Link :href="InventoryAuditController.index()"
+                        ><ArrowLeft class="size-4" />Inventaires</Link
+                    >
+                </Button>
+                <PwaInstallButton v-if="isOpen" />
             </template>
         </PageHeader>
 
@@ -322,7 +317,6 @@ async function recordCode(code: string): Promise<void> {
                 <Button
                     type="submit"
                     variant="outline"
-                    class="min-h-11"
                     :disabled="scanHttp.processing"
                 >
                     <Spinner v-if="scanHttp.processing" />Enregistrer le scan
@@ -379,7 +373,7 @@ async function recordCode(code: string): Promise<void> {
                 <span class="truncate font-mono">{{ code }}</span>
                 <Button
                     type="button"
-                    size="icon"
+                    size="icon-sm"
                     variant="ghost"
                     @click="queue.removePending(pendingIndex)"
                 >
@@ -498,7 +492,7 @@ async function recordCode(code: string): Promise<void> {
         >
             <AlertDialog>
                 <AlertDialogTrigger as-child>
-                    <Button type="button" size="lg" variant="outline">
+                    <Button type="button" variant="outline">
                         <Ban class="size-4" />Annuler l’inventaire
                     </Button>
                 </AlertDialogTrigger>
@@ -544,10 +538,7 @@ async function recordCode(code: string): Promise<void> {
             </AlertDialog>
             <AlertDialog>
                 <AlertDialogTrigger as-child>
-                    <Button
-                        size="lg"
-                        :disabled="queue.pendingCodes.value.length > 0"
-                    >
+                    <Button :disabled="queue.pendingCodes.value.length > 0">
                         Terminer et rapprocher
                     </Button>
                 </AlertDialogTrigger>

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\ConditionReports\SerializeConditionReports;
+use App\Actions\Issues\AssignEquipmentIssue;
 use App\Actions\Issues\ReportEquipmentIssue;
 use App\Actions\Issues\ResolveEquipmentIssue;
 use App\Actions\Issues\UpdateEquipmentIssueDetails;
@@ -11,6 +12,7 @@ use App\Enums\EquipmentCondition;
 use App\Enums\EquipmentIssueStatus;
 use App\Enums\EquipmentIssueType;
 use App\Enums\EquipmentLifecycleStatus;
+use App\Http\Requests\Operations\AssignEquipmentIssueRequest;
 use App\Http\Requests\Operations\CompleteEquipmentIssueRequest;
 use App\Http\Requests\Operations\IndexEquipmentIssueRequest;
 use App\Http\Requests\Operations\ResolveEquipmentIssueRequest;
@@ -20,6 +22,7 @@ use App\Models\ConditionReport;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\Station;
+use App\Models\User;
 use App\Policies\EquipmentIssuePolicy;
 use Illuminate\Contracts\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -42,15 +45,20 @@ class EquipmentIssueController extends Controller
         $station = $this->currentStation($request);
         $status = $request->status();
         $type = $request->type();
+        /** @var User $user */
+        $user = $request->user();
+        $seesWholeQueue = $request->seesWholeQueue();
 
         $issues = $station->equipmentIssues()
             ->when($status !== IndexEquipmentIssueRequest::ALL, fn (Builder $query): Builder => $query->where('status', $status))
             ->when($type !== null, fn (Builder $query): Builder => $query->where('type', $type))
+            ->when($request->onlyAssignedToMe(), fn (Builder $query): Builder => $query->whereHas('assignees', fn (Builder $query): Builder => $query->whereKey($user->id)))
             ->with([
+                'assignees:id,name',
                 'equipmentItem' => fn (BelongsTo $query): BelongsTo => $query
                     ->select(explode(',', self::EQUIPMENT_COLUMNS))
                     ->withCount(['issues as open_issues_count' => fn (Builder $query): Builder => $query->where('status', EquipmentIssueStatus::Open)]),
-                'reservation:id,title',
+                'reservation:id,title,requested_by_id,responsible_user_id',
                 'openedBy:id,name',
                 'resolvedBy:id,name',
                 'conditionReport.attachments',
@@ -58,6 +66,7 @@ class EquipmentIssueController extends Controller
                 'conditionReport.location:id,name',
                 'conditionReport.equipmentItem:id,asset_tag,name',
                 'maintenancePlan:id,name',
+                'replacementEquipmentItem:id,asset_tag,name',
             ])
             ->latest('opened_at')
             ->latest('id')
@@ -82,32 +91,42 @@ class EquipmentIssueController extends Controller
                 'scheduled_for' => $issue->scheduled_for?->toDateString(),
                 'expected_back_on' => $issue->expected_back_on?->toDateString(),
                 'vendor' => $issue->vendor,
-                'cost_cents' => $issue->cost_cents,
+                'cost_cents' => $seesWholeQueue ? $issue->cost_cents : null,
                 'maintenance_plan' => $issue->maintenancePlan?->only(['id', 'name']),
+                'assignees' => $issue->assignees->map(fn (User $user): array => $user->only(['id', 'name']))->values()->all(),
+                'is_replaced' => $issue->is_replaced,
+                'replacement_equipment_item' => $issue->replacementEquipmentItem?->only(['id', 'asset_tag', 'name']),
                 'equipment_item' => [
                     ...$this->serializeEquipment($issue->equipmentItem),
                     'open_issues_count' => (int) $issue->equipmentItem->getAttribute('open_issues_count'),
                 ],
-                'reservation' => $issue->reservation?->only(['id', 'title']),
+                'reservation' => $issue->reservation !== null && ($seesWholeQueue || $issue->reservation->concerns($user))
+                    ? $issue->reservation->only(['id', 'title'])
+                    : null,
                 'opened_by' => $issue->openedBy?->only(['id', 'name']),
                 'resolved_by' => $issue->resolvedBy?->only(['id', 'name']),
                 'condition_report' => $issue->condition_report_id === null ? null : $serializedReports->get($issue->condition_report_id),
             ]),
             'status' => $status,
             'type' => $type ?? IndexEquipmentIssueRequest::ALL,
+            'assigned' => $request->onlyAssignedToMe() ? 'me' : null,
+            'seesWholeQueue' => $seesWholeQueue,
+            'members' => $seesWholeQueue
+                ? AssignEquipmentIssue::assignableMembers($station)->map(fn (User $member): array => ['id' => $member->id, 'name' => $member->name])->values()
+                : [],
             'types' => collect(EquipmentIssueType::cases())
                 ->map(fn (EquipmentIssueType $type): array => ['value' => $type->value, 'label' => $type->label()])
                 ->values(),
-            'outOfService' => $this->outOfServiceWithoutIssue($station),
+            'outOfService' => $seesWholeQueue ? $this->outOfServiceWithoutIssue($station) : [],
             'timezone' => $station->timezone,
             'currency' => $station->currency,
-            'locations' => $station->locations()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
+            'locations' => $seesWholeQueue ? $station->locations()->where('is_active', true)->orderBy('name')->get(['id', 'name']) : [],
             'conditions' => collect(EquipmentCondition::cases())
                 ->map(fn (EquipmentCondition $condition): array => ['value' => $condition->value, 'label' => $condition->label()])
                 ->values(),
             'lifecycleStatuses' => array_column(ResolveEquipmentIssue::OUTCOMES, 'value'),
-            'canManage' => $request->user()->can(EquipmentIssuePolicy::MANAGE)
-                && $request->user()->managesStation($station),
+            'canManage' => $user->can(EquipmentIssuePolicy::MANAGE)
+                && $user->managesStation($station),
         ]);
     }
 
@@ -154,6 +173,19 @@ class EquipmentIssueController extends Controller
                 $affected === 1 => ' 1 réservation à venir perd ce matériel : ses responsables ont été prévenus.',
                 default => " {$affected} réservations à venir perdent ce matériel : leurs responsables ont été prévenus.",
             },
+        );
+    }
+
+    /**
+     * Name the members responsible for an open issue.
+     */
+    public function assign(AssignEquipmentIssueRequest $request, EquipmentIssue $equipmentIssue, AssignEquipmentIssue $assign): RedirectResponse
+    {
+        $issue = $assign->handle($equipmentIssue, $request->user(), $request->assigneeIds());
+
+        return $this->withSuccessToast(
+            back(fallback: route('issues.index')),
+            $issue->assignees->isEmpty() ? 'Incident sans responsable.' : 'Responsables de l’incident mis à jour.',
         );
     }
 

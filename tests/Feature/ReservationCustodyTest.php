@@ -115,7 +115,65 @@ class ReservationCustodyTest extends TestCase
                 'notes' => 'État vérifié avant la remise.',
             ]],
         ])->assertSessionHasErrors([
-            'reservation' => 'Le matériel MED-001 n’est plus disponible.',
+            'reservation' => 'Le matériel MED-001 est déjà sorti : enregistrez d’abord son retour.',
+        ]);
+    }
+
+    public function test_checkout_names_the_reservation_that_still_holds_the_equipment(): void
+    {
+        $this->station->update(['timezone' => 'Europe/Zurich']);
+        $equipment = EquipmentItem::factory()->for($this->station)->checkedOut()->create(['asset_tag' => 'CAM-15']);
+        $first = $this->reservation($this->manager, [
+            'title' => 'Tournage du 15',
+            'status' => 'checked_out',
+            'starts_at' => '2026-12-15 07:00:00',
+            'ends_at' => '2026-12-15 17:00:00',
+        ]);
+        $first->items()->create(['equipment_item_id' => $equipment->id, 'status' => 'issued']);
+        $second = $this->reservation($this->manager, [
+            'status' => 'approved',
+            'starts_at' => '2026-12-16 07:00:00',
+            'ends_at' => '2026-12-16 17:00:00',
+        ]);
+        $line = $second->items()->create(['equipment_item_id' => $equipment->id]);
+
+        $this->actingAs($this->manager)->post(route('reservations.checkout', $second), [
+            'items' => [['reservation_item_id' => $line->id, 'condition' => 'good']],
+        ])->assertSessionHasErrors([
+            'reservation' => 'Le matériel CAM-15 est encore sorti avec la réservation « Tournage du 15 » (retour prévu le 15.12.2026 à 18:00) : enregistrez d’abord son retour.',
+        ]);
+
+        // A borrower the holding reservation does not concern is not told its title.
+        $own = $this->reservation($this->borrower, ['status' => 'approved', 'handoff_mode' => 'self_service']);
+        $ownLine = $own->items()->create(['equipment_item_id' => $equipment->id]);
+        $this->actingAs($this->borrower)->post(route('reservations.checkout', $own), [
+            'items' => [['reservation_item_id' => $ownLine->id, 'condition' => 'good']],
+        ])->assertSessionHasErrors([
+            'reservation' => 'Le matériel CAM-15 est encore sorti avec une autre réservation (retour prévu le 15.12.2026 à 18:00) : enregistrez d’abord son retour.',
+        ]);
+
+        // While the return awaits inspection, the borrower is not told the title either, but the manager is.
+        $equipment->update(['custody_status' => 'pending_inspection']);
+        $first->items()->update(['status' => 'return_reported']);
+        $this->post(route('reservations.checkout', $own), [
+            'items' => [['reservation_item_id' => $ownLine->id, 'condition' => 'good']],
+        ])->assertSessionHasErrors(['reservation' => 'Le matériel CAM-15 attend l’inspection de son retour (une autre réservation).']);
+        $this->actingAs($this->manager)->post(route('reservations.checkout', $second), [
+            'items' => [['reservation_item_id' => $line->id, 'condition' => 'good']],
+        ])->assertSessionHasErrors(['reservation' => 'Le matériel CAM-15 attend l’inspection de son retour (la réservation « Tournage du 15 »).']);
+
+        // A borrower whom the holding reservation concerns reads its title.
+        $first->update(['requested_by_id' => $this->borrower->id, 'responsible_user_id' => $this->borrower->id]);
+        $this->actingAs($this->borrower)->post(route('reservations.checkout', $own), [
+            'items' => [['reservation_item_id' => $ownLine->id, 'condition' => 'good']],
+        ])->assertSessionHasErrors(['reservation' => 'Le matériel CAM-15 attend l’inspection de son retour (la réservation « Tournage du 15 »).']);
+
+        $this->actingAs($this->manager);
+        $equipment->update(['custody_status' => 'available', 'lifecycle_status' => 'maintenance']);
+        $this->post(route('reservations.checkout', $second), [
+            'items' => [['reservation_item_id' => $line->id, 'condition' => 'good']],
+        ])->assertSessionHasErrors([
+            'reservation' => 'Le matériel CAM-15 est en maintenance : il doit être remis en service avant de sortir.',
         ]);
     }
 
@@ -601,7 +659,7 @@ class ReservationCustodyTest extends TestCase
         // Physical custody stays the hard guard: the same camera cannot leave twice.
         $this->post(route('reservations.checkout', $overriding), [
             'items' => [['reservation_item_id' => $secondLine->id, 'condition' => 'good', 'notes' => 'Vérifié.']],
-        ])->assertSessionHasErrors(['reservation' => 'Le matériel CAM-PAIR n’est plus disponible.']);
+        ])->assertSessionHasErrors(['reservation' => "Le matériel CAM-PAIR est encore sorti avec la réservation « {$approvedCleanly->title} » (retour prévu le {$approvedCleanly->ends_at->copy()->setTimezone($this->station->timezone)->format('d.m.Y à H:i')}) : enregistrez d’abord son retour."]);
         $this->assertSame('reserved', $secondLine->fresh()?->status->value);
     }
 
@@ -696,6 +754,47 @@ class ReservationCustodyTest extends TestCase
         $this->post(route('reservations.checkout', $next), [
             'items' => [['reservation_item_id' => $nextLine->id, 'condition' => 'unusable', 'notes' => 'Écran cassé.']],
         ])->assertSessionHasErrors(["items.{$nextLine->id}.photos" => 'Une preuve photo est obligatoire pour CAM-SCRATCH.']);
+    }
+
+    public function test_a_note_is_only_required_when_the_condition_is_not_good(): void
+    {
+        $equipment = EquipmentItem::factory()->for($this->station)->create(['current_location_id' => $this->location->id]);
+        $reservation = $this->reservation($this->manager, ['status' => 'approved']);
+        $line = $reservation->items()->create(['equipment_item_id' => $equipment->id]);
+
+        $this->actingAs($this->manager)->post(route('reservations.checkout', $reservation), [
+            'items' => [['reservation_item_id' => $line->id, 'condition' => 'worn']],
+        ])->assertSessionHasErrors(['items.0.notes' => 'Ajoutez une note : l’état constaté n’est pas « Bon ».']);
+
+        $this->post(route('reservations.checkout', $reservation), [
+            'items' => [['reservation_item_id' => $line->id, 'condition' => 'good']],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('issued', $line->fresh()?->status->value);
+
+        $this->post(route('reservations.returns.store', $reservation), [
+            'items' => [['reservation_item_id' => $line->id, 'condition' => 'worn', 'location_id' => $this->returnLocation->id]],
+        ])->assertSessionHasErrors('items.0.notes');
+
+        $this->post(route('reservations.returns.store', $reservation), [
+            'items' => [['reservation_item_id' => $line->id, 'condition' => 'good', 'location_id' => $this->returnLocation->id]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('returned', $line->fresh()?->status->value);
+        $this->assertSame('', ConditionReport::query()->latest('id')->firstOrFail()->notes);
+
+        // At inspection, equipment sent to maintenance always gets a note: it becomes the work order.
+        $selfService = $this->reservation($this->borrower, ['status' => 'return_pending', 'handoff_mode' => 'self_service']);
+        $reported = EquipmentItem::factory()->for($this->station)->pendingInspection()->create();
+        $reportedLine = $selfService->items()->create(['equipment_item_id' => $reported->id, 'status' => 'return_reported']);
+        $this->patch(route('reservations.returns.update', $selfService), [
+            'items' => [['reservation_item_id' => $reportedLine->id, 'condition' => 'good', 'disposition' => 'maintenance', 'location_id' => $this->returnLocation->id]],
+        ])->assertSessionHasErrors(['items.0.notes' => 'Ajoutez une note : elle décrit le travail à faire en maintenance.']);
+        $this->patch(route('reservations.returns.update', $selfService), [
+            'items' => [['reservation_item_id' => $reportedLine->id, 'condition' => 'worn', 'location_id' => $this->returnLocation->id]],
+        ])->assertSessionHasErrors(['items.0.notes' => 'Ajoutez une note : l’état constaté n’est pas « Bon ».']);
+        $this->patch(route('reservations.returns.update', $selfService), [
+            'items' => [['reservation_item_id' => $reportedLine->id, 'condition' => 'good', 'location_id' => $this->returnLocation->id]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame('returned', $reportedLine->fresh()?->status->value);
     }
 
     public function test_missing_equipment_is_returned_with_a_note_but_without_photo_or_location(): void

@@ -36,6 +36,9 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
         Route::patch('issues/{equipment_issue}/details', [EquipmentIssueController::class, 'updateDetails'])
             ->whereNumber('equipment_issue')
             ->name('issues.details.update');
+        Route::put('issues/{equipment_issue}/assignees', [EquipmentIssueController::class, 'assign'])
+            ->whereNumber('equipment_issue')
+            ->name('issues.assignees.update');
         Route::patch('issues/{equipment_issue}/complete', [EquipmentIssueController::class, 'complete'])
             ->whereNumber('equipment_issue')
             ->name('issues.complete');

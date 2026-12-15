@@ -266,9 +266,8 @@ function toggleGroup(key: string): void {
                         >
                             <Button
                                 type="button"
-                                size="icon"
+                                size="icon-sm"
                                 variant="outline"
-                                class="size-11 sm:size-9"
                                 :disabled="!selectedUnits(group).length"
                                 :aria-label="`Retirer un ${title(group)}`"
                                 @click="removeUnit(group)"
@@ -282,9 +281,8 @@ function toggleGroup(key: string): void {
                             >
                             <Button
                                 type="button"
-                                size="icon"
+                                size="icon-sm"
                                 variant="outline"
-                                class="size-11 sm:size-9"
                                 :disabled="
                                     selectedUnits(group).length >=
                                     group.available_count

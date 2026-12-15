@@ -74,7 +74,7 @@
     </table>
 
     @if ($rows === [])
-        <p class="empty muted">Aucun matériel réservé pour cette production.</p>
+        <p class="empty muted">{{ $empty_message }}</p>
     @else
         <table class="items">
             <thead>

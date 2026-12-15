@@ -132,7 +132,7 @@ onUnmounted(() => removeNavigationListener?.());
                 <template #actions>
                     <Button
                         type="button"
-                        variant="ghost"
+                        variant="outline"
                         class="sm:mr-auto"
                         :disabled="form.processing"
                         data-test="navigation-restore-defaults"

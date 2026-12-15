@@ -40,6 +40,7 @@ import {
     create as stationCreate,
     edit as stationEdit,
 } from '@/actions/App/Http/Controllers/StationController';
+import { PageHeader } from '@/components/application';
 import MaintenanceDashboardCard from '@/components/maintenance/MaintenanceDashboardCard.vue';
 import StatusBadge from '@/components/material/StatusBadge.vue';
 import DashboardProductions from '@/components/productions/DashboardProductions.vue';
@@ -357,9 +358,8 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-[96rem] flex-1 flex-col gap-7 p-4 md:p-8"
-    >
+    <div class="admin-page flex flex-1 flex-col">
+        <PageHeader v-if="!hasStation" title="Tableau de bord" />
         <section
             v-if="!hasStation"
             aria-labelledby="onboarding-title"
@@ -376,9 +376,9 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                 >
                     Bienvenue
                 </p>
-                <h1 id="onboarding-title" class="text-3xl font-semibold">
+                <h2 id="onboarding-title" class="text-3xl font-semibold">
                     Commencez par rejoindre une station
-                </h1>
+                </h2>
                 <p class="text-sm opacity-85">
                     Le matériel, les réservations et les remises sont organisés
                     par station.
@@ -411,33 +411,33 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
             </div>
         </section>
 
-        <header
-            v-else
-            class="flex flex-col justify-between gap-5 lg:flex-row lg:items-end"
+        <PageHeader
+            v-if="hasStation"
+            :eyebrow="
+                (dashboard.role ? roleLabels[dashboard.role] : '') +
+                ' · ' +
+                (isManagementView ? 'Pilotage' : 'Mon activité')
+            "
+            :title="
+                isManagementView
+                    ? 'Ce qui demande votre attention'
+                    : 'Ce que vous devez voir et faire'
+            "
+            :description="
+                isManagementView
+                    ? 'Décidez, contrôlez les retours et gardez une vue immédiate sur le matériel hors station.'
+                    : 'Suivez vos demandes, vos prochaines réservations et le matériel actuellement sous votre responsabilité.'
+            "
         >
-            <div class="max-w-3xl">
-                <p
-                    class="text-primary text-xs font-semibold tracking-[0.16em] uppercase"
-                >
-                    {{ dashboard.role ? roleLabels[dashboard.role] : '' }} ·
-                    {{ isManagementView ? 'Pilotage' : 'Mon activité' }}
-                </p>
-                <h1 class="mt-1 text-3xl font-semibold tracking-tight">
-                    {{
-                        isManagementView
-                            ? 'Ce qui demande votre attention'
-                            : 'Ce que vous devez voir et faire'
-                    }}
-                </h1>
-                <p class="text-muted-foreground mt-2 text-sm">
-                    {{
-                        isManagementView
-                            ? 'Décidez, contrôlez les retours et gardez une vue immédiate sur le matériel hors station.'
-                            : 'Suivez vos demandes, vos prochaines réservations et le matériel actuellement sous votre responsabilité.'
-                    }}
-                </p>
-            </div>
-            <div class="flex flex-wrap gap-2">
+            <template
+                v-if="
+                    can.createReservations ||
+                    (can.checkout &&
+                        (isManagementView ||
+                            dashboard.capabilities.can_self_service))
+                "
+                #actions
+            >
                 <Button
                     v-if="
                         can.checkout &&
@@ -456,8 +456,8 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                         <CalendarDays class="size-4" />Planifier une réservation
                     </Link>
                 </Button>
-            </div>
-        </header>
+            </template>
+        </PageHeader>
 
         <template v-if="isManagementView && managementWorkspace">
             <section aria-labelledby="attention-title" class="grid gap-4">
@@ -1174,7 +1174,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             <Button
                                 v-if="can.viewIssues"
                                 as-child
-                                variant="ghost"
+                                variant="outline"
                                 size="sm"
                             >
                                 <Link
@@ -1248,7 +1248,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             <Button
                                 v-if="can.viewIssues"
                                 as-child
-                                variant="ghost"
+                                variant="outline"
                                 size="sm"
                             >
                                 <Link :href="issuesIndex()">Tout voir</Link>
@@ -1331,7 +1331,12 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                                 registre
                             </Link>
                         </Button>
-                        <Button v-if="can.manageStation" as-child size="sm">
+                        <Button
+                            v-if="can.manageStation"
+                            as-child
+                            size="sm"
+                            variant="outline"
+                        >
                             <Link :href="stationEdit()">
                                 <Settings class="size-4" />Administrer la
                                 station

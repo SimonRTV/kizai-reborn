@@ -419,15 +419,13 @@ const deleteOpen = computed({
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader
             title="Maintenance"
             description="Les entretiens à prévoir, le matériel immobilisé, les plans préventifs et l’historique des interventions."
         >
             <template #actions>
-                <Button as-child variant="outline" class="min-h-11 sm:min-h-9">
+                <Button as-child variant="outline">
                     <Link :href="issuesIndex({ query: { status: 'open' } })">
                         <TriangleAlert class="size-4" />Incidents
                     </Link>
@@ -441,6 +439,17 @@ const deleteOpen = computed({
                 />
             </template>
         </PageHeader>
+
+        <p
+            class="bg-muted/50 text-muted-foreground rounded-lg p-3 text-sm"
+            data-test="maintenance-explainer"
+        >
+            <strong class="text-foreground">Maintenance</strong> : le travail
+            d’atelier, planifié ou en cours (entretiens préventifs, matériel
+            immobilisé). Les problèmes imprévus, comme un dommage ou une perte,
+            se signalent et se suivent comme
+            <strong class="text-foreground">incidents</strong>.
+        </p>
 
         <section
             class="grid grid-cols-2 gap-3 lg:grid-cols-4"
@@ -497,10 +506,7 @@ const deleteOpen = computed({
                     type="button"
                     size="sm"
                     role="tab"
-                    class="min-h-11 sm:min-h-9"
-                    :variant="
-                        activeTab === option.value ? 'secondary' : 'ghost'
-                    "
+                    :variant="activeTab === option.value ? 'outline' : 'ghost'"
                     :aria-selected="activeTab === option.value"
                     :aria-controls="`maintenance-panel-${option.value}`"
                     @click="activateTab(option.value)"
@@ -666,8 +672,8 @@ const deleteOpen = computed({
                                 canManagePlans
                             "
                             type="button"
+                            variant="outline"
                             size="sm"
-                            class="min-h-11 sm:min-h-9"
                             :disabled="busyPlanId === row.plan.id"
                             @click="completePlan(row.plan.id)"
                         >
@@ -952,9 +958,8 @@ const deleteOpen = computed({
                                 >
                                     <Button
                                         type="button"
-                                        variant="ghost"
+                                        variant="outline"
                                         size="sm"
-                                        class="min-h-11 sm:min-h-9"
                                         :disabled="busyPlanId === plan.id"
                                         :aria-pressed="plan.is_active"
                                         @click="toggleActive(plan)"
@@ -978,8 +983,7 @@ const deleteOpen = computed({
                                     <Button
                                         type="button"
                                         variant="ghost"
-                                        size="sm"
-                                        class="min-h-11 min-w-11 sm:min-h-9 sm:min-w-9"
+                                        size="icon-sm"
                                         @click="planToDelete = plan"
                                     >
                                         <Trash2 class="size-4" />

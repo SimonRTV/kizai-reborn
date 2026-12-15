@@ -91,13 +91,13 @@ const handleCancel = () => {
         <InputError v-if="error" :message="error" />
 
         <div class="flex gap-2">
+            <Button type="button" variant="outline" @click="handleCancel">
+                Annuler
+            </Button>
             <Button type="submit" :disabled="isLoading || !name.trim()">
                 {{
                     isLoading ? 'Enregistrement…' : 'Enregistrer la clé d’accès'
                 }}
-            </Button>
-            <Button type="button" variant="ghost" @click="handleCancel">
-                Annuler
             </Button>
         </div>
     </form>

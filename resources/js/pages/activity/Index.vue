@@ -93,9 +93,7 @@ const eventLabels: Record<string, string> = {
 </script>
 
 <template>
-    <div
-        class="admin-page mx-auto flex w-full max-w-[1600px] flex-col gap-8 p-5 md:p-8 lg:p-10"
-    >
+    <div class="admin-page flex flex-1 flex-col">
         <PageHeader
             title="Journal d’activité"
             description="Consultez les changements effectués dans l’application."
@@ -202,7 +200,10 @@ const eventLabels: Record<string, string> = {
                 />
             </Field>
             <div class="flex gap-2 sm:col-span-2 lg:col-span-3">
-                <Button type="submit" :disabled="form.processing"
+                <Button
+                    type="submit"
+                    variant="outline"
+                    :disabled="form.processing"
                     >Filtrer</Button
                 >
                 <Button variant="outline" as-child
@@ -287,6 +288,7 @@ const eventLabels: Record<string, string> = {
             <Button
                 v-if="activities.current_page > 1"
                 variant="outline"
+                size="sm"
                 as-child
             >
                 <Link
@@ -308,6 +310,7 @@ const eventLabels: Record<string, string> = {
             <Button
                 v-if="activities.current_page < activities.last_page"
                 variant="outline"
+                size="sm"
                 as-child
             >
                 <Link

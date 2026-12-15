@@ -7,7 +7,11 @@ import { Badge } from '@/components/ui/badge';
  * Warranty state of an equipment item. The server only sends `warranty_until` to station managers,
  * so the badge renders nothing for everyone else.
  */
-const props = defineProps<{ warrantyUntil?: string | null }>();
+/** `compact` shows only the shield icon, with the full wording as a tooltip and for screen readers. */
+const props = defineProps<{
+    warrantyUntil?: string | null;
+    compact?: boolean;
+}>();
 
 const warrantyDate = computed(() => {
     if (!props.warrantyUntil) {
@@ -41,8 +45,26 @@ const dateLabel = computed(() =>
 </script>
 
 <template>
+    <span
+        v-if="warrantyDate && compact"
+        class="shrink-0"
+        :class="expired ? 'text-kizai-terracotta' : 'text-muted-foreground'"
+        :title="
+            expired
+                ? `Garantie échue le ${dateLabel}`
+                : `Garantie jusqu’au ${dateLabel}`
+        "
+    >
+        <ShieldAlert v-if="expired" class="size-4" aria-hidden="true" />
+        <ShieldCheck v-else class="size-4" aria-hidden="true" />
+        <span class="sr-only">{{
+            expired
+                ? `Garantie échue le ${dateLabel}`
+                : `Garantie jusqu’au ${dateLabel}`
+        }}</span>
+    </span>
     <Badge
-        v-if="warrantyDate && expired"
+        v-else-if="warrantyDate && expired"
         variant="outline"
         class="border-kizai-terracotta/40 text-kizai-terracotta"
         :title="`Garantie échue le ${dateLabel}`"

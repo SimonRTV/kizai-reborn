@@ -145,6 +145,9 @@ export type EquipmentItem = {
     equipment_category_id: number | null;
     current_location_id: number | null;
     retired_at?: string | null;
+    /** Rented from outside for a production, due back to the rental company on `rental_due_back_on`. */
+    is_external_rental?: boolean;
+    rental_due_back_on?: string | null;
     category?: NamedOption | null;
     current_location?: NamedOption | null;
     kits?: Kit[];
@@ -378,6 +381,14 @@ export type EquipmentIssue = {
     condition_report?: ConditionReportSummary | null;
     opened_by?: UserReference | null;
     maintenance_plan?: Pick<MaintenancePlan, 'id' | 'name'> | null;
+    /** Members responsible for the repair or its follow-up. */
+    assignees?: UserReference[];
+    /** A lost item retired from the inventory was replaced, by this item when it was named. */
+    is_replaced?: boolean;
+    replacement_equipment_item?: Pick<
+        EquipmentItem,
+        'id' | 'asset_tag' | 'name'
+    > | null;
 };
 
 /* Maintenance plans (preventive) */

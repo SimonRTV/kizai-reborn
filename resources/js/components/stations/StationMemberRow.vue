@@ -93,9 +93,9 @@ const emit = defineEmits<{
             <InputError class="mt-2" :message="removalError" />
             <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
-                class="text-kizai-terracotta mt-2"
+                class="mt-2"
                 @click="emit('remove', member)"
             >
                 <Trash2 class="size-4" />

@@ -511,6 +511,7 @@ onUnmounted(() => {
                     >
                         <Button
                             variant="outline"
+                            size="sm"
                             :disabled="
                                 http.processing || results.current_page <= 1
                             "
@@ -523,6 +524,7 @@ onUnmounted(() => {
                         >
                         <Button
                             variant="outline"
+                            size="sm"
                             :disabled="
                                 http.processing ||
                                 results.current_page >= results.last_page

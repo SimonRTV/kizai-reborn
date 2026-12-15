@@ -104,7 +104,7 @@ function clearFilters(): void {
                     {{ results.length }}<span class="sr-only"> résultats</span>
                 </span>
             </div>
-            <Button type="button" size="lg" @click="edit(null, $event)"
+            <Button type="button" @click="edit(null, $event)"
                 ><Plus /> {{ createLabel }}</Button
             >
         </div>
