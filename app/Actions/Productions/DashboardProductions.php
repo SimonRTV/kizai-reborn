@@ -3,6 +3,7 @@
 namespace App\Actions\Productions;
 
 use App\Enums\ProductionStatus;
+use App\Enums\StationCapability;
 use App\Models\Production;
 use App\Models\Station;
 use App\Models\User;
@@ -39,7 +40,7 @@ class DashboardProductions
             ->whereNotIn('status', [ProductionStatus::Wrapped, ProductionStatus::Cancelled])
             ->whereDate('ends_on', '>=', $today)
             ->whereDate('starts_on', '<=', $horizon)
-            ->when(! $user->managesStation($station), fn (Builder $query) => $query->where(fn (Builder $query) => $query
+            ->when(! $user->canInStation($station, StationCapability::ManageProductions), fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->where('created_by_id', $user->id)
                 ->orWhere('lead_user_id', $user->id)
                 ->orWhereHas('crew', fn (Builder $query) => $query->whereKey($user->id))))

@@ -159,11 +159,12 @@ class LocationAndCategoryManagementTest extends TestCase
         $manager = $this->createStationMember(role: 'manager');
         $sections = [
             ['key' => 'station', 'title' => 'Station et équipe', 'href' => '/station/settings'],
+            ['key' => 'roles', 'title' => 'Rôles', 'href' => '/station/settings/roles'],
             ['key' => 'locations', 'title' => 'Emplacements', 'href' => '/station/settings/locations'],
             ['key' => 'categories', 'title' => 'Catégories', 'href' => '/station/settings/categories'],
         ];
 
-        foreach (['station.edit', 'locations.index', 'equipment-categories.index'] as $route) {
+        foreach (['station.edit', 'station.roles.edit', 'locations.index', 'equipment-categories.index'] as $route) {
             $this->actingAs($manager)->get(route($route))->assertOk()
                 ->assertInertia(fn (Assert $page) => $page->where('sections', $sections));
         }
@@ -171,7 +172,7 @@ class LocationAndCategoryManagementTest extends TestCase
         $this->revokeMaterialPermission($manager, 'locations.manage');
 
         $this->actingAs($manager)->get(route('station.edit'))->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->where('sections', [$sections[0], $sections[2]]));
+            ->assertInertia(fn (Assert $page) => $page->where('sections', [$sections[0], $sections[1], $sections[3]]));
     }
 
     public function test_location_and_category_pages_count_their_equipment(): void

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\Media;
 use App\Models\User;
 
@@ -106,7 +107,7 @@ class MediaPolicy
 
         return $station !== null
             && $stationIds->every(fn (int $stationId): bool => $stationId === $station->id)
-            && $user->managesStation($station);
+            && $user->canInStation($station, StationCapability::ManageCatalog);
     }
 
     private function ownsOrManages(User $user, Media $media): bool

@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\InventoryAudit;
 use App\Models\User;
 
@@ -24,7 +25,7 @@ class InventoryAuditPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::VIEW) && $station !== null && $user->operatesStation($station);
+        return $user->can(self::VIEW) && $station !== null && $user->canInStation($station, StationCapability::RunInventoryAudits);
     }
 
     public function view(User $user, InventoryAudit $inventoryAudit): bool
@@ -36,7 +37,7 @@ class InventoryAuditPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::MANAGE) && $station !== null && $user->operatesStation($station);
+        return $user->can(self::MANAGE) && $station !== null && $user->canInStation($station, StationCapability::RunInventoryAudits);
     }
 
     public function scan(User $user, InventoryAudit $inventoryAudit): bool
@@ -60,6 +61,6 @@ class InventoryAuditPolicy
     private function operatesAuditStation(User $user, InventoryAudit $inventoryAudit): bool
     {
         return $user->current_station_id === $inventoryAudit->station_id
-            && $user->operatesStation($inventoryAudit->station);
+            && $user->canInStation($inventoryAudit->station, StationCapability::RunInventoryAudits);
     }
 }

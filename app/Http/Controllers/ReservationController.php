@@ -10,9 +10,9 @@ use App\Actions\Reservations\SaveReservation;
 use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\HandoffMode;
-use App\Enums\MembershipRole;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Http\Requests\Reservations\CancelReservationRequest;
 use App\Http\Requests\Reservations\IndexReservationRequest;
 use App\Http\Requests\Reservations\StoreReservationRequest;
@@ -56,7 +56,7 @@ class ReservationController extends Controller
         $station = $this->currentStation($request);
         /** @var User $user */
         $user = $request->user();
-        $canManage = $user->operatesStation($station);
+        $canManage = $user->canInStation($station, StationCapability::OperateDesk);
         $filters = $request->filters($station, $user);
         $view = $filters['view'];
         $status = $filters['status'];
@@ -136,7 +136,7 @@ class ReservationController extends Controller
                 ? $station->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name])
                 : [['id' => $user->id, 'name' => $user->name]],
             'canManage' => $canManage,
-            'canApprove' => $user->managesStation($station),
+            'canApprove' => $user->canInStation($station, StationCapability::ManageReservations),
         ]);
     }
 
@@ -225,7 +225,7 @@ class ReservationController extends Controller
             'items.sourceKit:id,name,is_indivisible',
             'items.preparedBy:id,name',
         ]);
-        $canManage = $user->managesStation($station);
+        $canManage = $user->canInStation($station, StationCapability::ManageReservations);
         $replacementValues = $reservation->items->map(fn (ReservationItem $item): ?int => $item->equipmentItem->replacement_value_cents);
         $this->hideAttachments($reservation);
         $reservation->items->each(fn (ReservationItem $item) => $item->sourceKit?->withoutAppends());
@@ -467,7 +467,7 @@ class ReservationController extends Controller
      */
     private function formOptions(Station $station, User $actor, ?string $keepProductionId = null, ?string $keepVehicleId = null): array
     {
-        $canManage = $actor->managesStation($station);
+        $canManage = $actor->canInStation($station, StationCapability::ManageReservations);
         $members = $canManage ? $station->users()->orderBy('name')->get() : collect([$actor]);
 
         return [
@@ -516,7 +516,7 @@ class ReservationController extends Controller
     }
 
     /**
-     * Self-service right from the already loaded membership pivot (managers and technicians always qualify).
+     * Self-service right from the already loaded membership pivot (roles running the equipment desk always qualify).
      */
     private function memberCanSelfService(User $member, Station $station): bool
     {
@@ -526,7 +526,7 @@ class ReservationController extends Controller
             return $member->canSelfServiceFor($station);
         }
 
-        return in_array($pivot->getAttribute('role'), MembershipRole::operatingValues(), true)
+        return in_array($pivot->getAttribute('role'), $station->rolesAllowedTo(StationCapability::OperateDesk), true)
             || (bool) $pivot->getAttribute('can_self_service');
     }
 

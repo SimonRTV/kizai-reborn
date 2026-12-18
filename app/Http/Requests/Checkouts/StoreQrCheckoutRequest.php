@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Checkouts;
 
 use App\Enums\EquipmentCondition;
+use App\Enums\StationCapability;
 use App\Http\Requests\Productions\SelectableProductionRule;
 use App\Models\Reservation;
 use App\Models\Station;
@@ -87,7 +88,7 @@ class StoreQrCheckoutRequest extends FormRequest
                 }
             }
 
-            if (! $user->managesStation($station) && $this->integer('responsible_user_id') !== $user->id) {
+            if (! $user->canInStation($station, StationCapability::ManageReservations) && $this->integer('responsible_user_id') !== $user->id) {
                 $validator->errors()->add('responsible_user_id', 'Les membres ne peuvent créer une sortie QR que pour eux-mêmes.');
             }
 
@@ -109,7 +110,7 @@ class StoreQrCheckoutRequest extends FormRequest
         return $user instanceof User && $station !== null
             && $user->can(ReservationPolicy::APPROVE)
             && $user->can(ReservationPolicy::HANDOFF)
-            && ($user->managesStation($station)
+            && ($user->canInStation($station, StationCapability::ManageReservations)
                 || ($this->integer('responsible_user_id') === $user->id
                     && $user->canAutoApproveFor($station)
                     && $user->canSelfServiceFor($station)));

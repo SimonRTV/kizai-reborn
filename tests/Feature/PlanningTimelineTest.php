@@ -8,6 +8,7 @@ use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\Kit;
 use App\Models\Location;
+use App\Models\MaintenancePlan;
 use App\Models\Production;
 use App\Models\Reservation;
 use App\Models\Station;
@@ -390,6 +391,96 @@ class PlanningTimelineTest extends TestCase
         $this->assertSame(0, $bars->firstWhere('reservation_id', $travelling->id)['items_count']);
         $this->assertStringStartsWith($vehicle->equipmentItem->asset_tag.' · En maintenance', $bars->firstWhere('kind', 'maintenance')['title']);
         $this->assertSame([], $this->timeline($station, $manager, ['group' => 'vehicle', 'search' => 'GE 999'])['rows']->items());
+    }
+
+    public function test_active_plans_show_their_next_due_date_until_a_work_order_takes_over(): void
+    {
+        $station = $this->createStation();
+        $member = $this->createStationMember($station);
+        $category = EquipmentCategory::factory()->for($station)->create();
+        $camera = EquipmentItem::factory()->for($station)->create(['asset_tag' => 'CAM-001', 'equipment_category_id' => $category->id]);
+        $lens = EquipmentItem::factory()->for($station)->create(['asset_tag' => 'OBJ-001']);
+        $inWorkshop = EquipmentItem::factory()->for($station)->inMaintenance()->create(['asset_tag' => 'CAM-002', 'equipment_category_id' => $category->id]);
+        MaintenancePlan::factory()->forCategory($category)->create(['next_due_on' => '2026-10-27']);
+        MaintenancePlan::factory()->forItem($lens)->inactive()->create(['next_due_on' => '2026-10-27']);
+        MaintenancePlan::factory()->forItem($lens)->create(['next_due_on' => '2027-03-01']);
+        $opened = MaintenancePlan::factory()->forItem($lens)->create(['next_due_on' => '2026-10-22']);
+        EquipmentIssue::factory()->for($station)->create([
+            'equipment_item_id' => $lens->id,
+            'maintenance_plan_id' => $opened->id,
+            'type' => 'preventive',
+            'scheduled_for' => '2026-10-29',
+        ]);
+
+        $bars = collect($this->timeline($station, $member)['bars'])->where('status', 'preventive')->groupBy('row_id');
+
+        // The category plan marks its item in service on the due day; the one in the workshop keeps its maintenance bar only.
+        $this->assertSame(['Entretien préventif prévu'], $bars[$camera->id]->pluck('title')->all());
+        $this->assertSame([8.0, 9.0], [$bars[$camera->id][0]['offset_start'], $bars[$camera->id][0]['offset_end']]);
+        $this->assertFalse($bars->has($inWorkshop->id));
+        // The lens only shows its open work order (on its booked day): no second bar for that plan, none for
+        // the inactive plan, none for the plan due outside the window.
+        $this->assertSame([[10.0, 11.0]], $bars[$lens->id]->map(fn (array $bar): array => [$bar['offset_start'], $bar['offset_end']])->all());
+    }
+
+    public function test_a_plan_repeating_by_months_forecasts_its_later_occurrences_in_the_window(): void
+    {
+        $station = $this->createStation();
+        $member = $this->createStationMember($station);
+        $camera = EquipmentItem::factory()->for($station)->create(['asset_tag' => 'CAM-001']);
+        $van = EquipmentItem::factory()->for($station)->create(['asset_tag' => 'VAN-001']);
+        // Due before the window and already opened as a work order: only its forecast one month later shows.
+        $monthly = MaintenancePlan::factory()->forItem($camera)->create(['interval_months' => 1, 'next_due_on' => '2026-09-27']);
+        EquipmentIssue::factory()->for($station)->create([
+            'equipment_item_id' => $camera->id,
+            'maintenance_plan_id' => $monthly->id,
+            'type' => 'preventive',
+            'scheduled_for' => '2026-09-27',
+        ]);
+        MaintenancePlan::factory()->forItem($van)->byMileage()->create(['next_due_on' => '2026-10-20']);
+
+        $bars = collect($this->timeline($station, $member)['bars'])->where('status', 'preventive')->groupBy('row_id');
+
+        $this->assertSame(['Entretien préventif prévu (prévisionnel)'], $bars[$camera->id]->pluck('title')->all());
+        $this->assertSame([8.0, 9.0], [$bars[$camera->id][0]['offset_start'], $bars[$camera->id][0]['offset_end']]);
+        // Without a monthly interval there is nothing to forecast after the next due date.
+        $this->assertSame(['Entretien préventif prévu'], $bars[$van->id]->pluck('title')->all());
+    }
+
+    public function test_the_maintenance_filter_keeps_only_the_resources_and_bars_of_maintenance(): void
+    {
+        $station = $this->createStation();
+        $manager = $this->createStationMember($station, 'manager');
+        $category = EquipmentCategory::factory()->for($station)->create();
+        $booked = EquipmentItem::factory()->for($station)->create(['name' => 'A booked']);
+        $inWorkshop = EquipmentItem::factory()->for($station)->inMaintenance()->create(['name' => 'B workshop']);
+        $planned = EquipmentItem::factory()->for($station)->create(['name' => 'C planned', 'equipment_category_id' => $category->id]);
+        $ordered = EquipmentItem::factory()->for($station)->create(['name' => 'D ordered']);
+        $paused = EquipmentItem::factory()->for($station)->create(['name' => 'E paused']);
+        $this->reservation($station, $manager, $booked, 'approved', '2026-10-22 08:00', '2026-10-23 18:00');
+        $this->reservation($station, $manager, $planned, 'approved', '2026-10-22 08:00', '2026-10-23 18:00');
+        MaintenancePlan::factory()->forCategory($category)->create(['next_due_on' => '2026-10-27']);
+        MaintenancePlan::factory()->forItem($paused)->inactive()->create(['next_due_on' => '2026-10-27']);
+        // Planned outside the period on screen: not listed.
+        MaintenancePlan::factory()->forItem($booked)->create(['next_due_on' => '2027-06-01']);
+        EquipmentIssue::factory()->for($station)->create(['equipment_item_id' => $ordered->id, 'type' => 'preventive', 'scheduled_for' => '2026-10-28']);
+
+        $this->actingAs($manager)
+            ->get(route('planning.index', ['from' => '2026-10-19', 'days' => 14, 'maintenance' => 1]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('filters.maintenance', true)
+                // Rows with a category come first.
+                ->where('rows.data', fn (mixed $rows): bool => collect($rows)->pluck('id')->all() === [$planned->id, $inWorkshop->id, $ordered->id])
+                ->where('bars', fn (mixed $bars): bool => collect($bars)->pluck('kind')->unique()->all() === ['maintenance']
+                    && collect($bars)->pluck('row_id')->all() === [$planned->id, $inWorkshop->id, $ordered->id])
+                ->etc());
+
+        // Productions hold no equipment: nothing to list.
+        $this->actingAs($manager)
+            ->get(route('planning.index', ['group' => 'production', 'maintenance' => 1]))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page->has('rows.data', 0)->has('bars', 0)->etc());
     }
 
     public function test_a_fitted_item_in_maintenance_does_not_keep_the_van_row_at_the_depot(): void

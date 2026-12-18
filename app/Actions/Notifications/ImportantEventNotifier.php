@@ -3,8 +3,8 @@
 namespace App\Actions\Notifications;
 
 use App\Enums\EquipmentIssueType;
-use App\Enums\MembershipRole;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\MaintenancePlan;
@@ -34,7 +34,7 @@ class ImportantEventNotifier
         $reservation->loadMissing('station');
 
         $this->send(
-            $this->stationManagers($reservation->station, $actor),
+            $this->stationMembersAllowedTo($reservation->station, $actor, StationCapability::ManageReservations),
             'reservations',
             $reservation->station,
             'Réservation à approuver',
@@ -123,7 +123,7 @@ class ImportantEventNotifier
         $previousEnd = $previousEndsAt->copy()->setTimezone($reservation->station->timezone)->format('d.m.Y H:i');
 
         $this->send(
-            $this->stationManagers($reservation->station, $actor)
+            $this->stationMembersAllowedTo($reservation->station, $actor, StationCapability::ManageReservations)
                 ->merge($this->participants($reservation->station, [$reservation->requestedBy, $reservation->responsibleUser], $actor))
                 ->unique('id')
                 ->values(),
@@ -164,7 +164,7 @@ class ImportantEventNotifier
         $reservation->loadMissing('station');
 
         $this->send(
-            $this->stationDesk($reservation->station, $actor),
+            $this->stationMembersAllowedTo($reservation->station, $actor, StationCapability::OperateDesk),
             'operations',
             $reservation->station,
             'Retour à inspecter',
@@ -187,7 +187,7 @@ class ImportantEventNotifier
         };
 
         $this->send(
-            $this->stationDesk($issue->station, $actor),
+            $this->stationMembersAllowedTo($issue->station, $actor, StationCapability::ManageMaintenance),
             'equipment',
             $issue->station,
             'Nouvel incident matériel',
@@ -269,7 +269,7 @@ class ImportantEventNotifier
         $equipment = "{$issue->equipmentItem->asset_tag} · {$issue->equipmentItem->name}";
 
         $this->send(
-            $this->stationDesk($issue->station, $actor),
+            $this->stationMembersAllowedTo($issue->station, $actor, StationCapability::ManageMaintenance),
             'equipment',
             $issue->station,
             'Problème signalé sur du matériel',
@@ -290,30 +290,46 @@ class ImportantEventNotifier
      *
      * @param  int  $issuesCount  the number of preventive issues just opened for the plan
      * @param  User|null  $actor  the manager who triggered the run, if any (not notified)
+     * @param  Collection<int, User>|null  $assignees  the responsible people of the plan the work orders were assigned to: told so, whatever their role
      */
-    public function maintenanceDue(MaintenancePlan $plan, int $issuesCount, ?User $actor = null): void
+    public function maintenanceDue(MaintenancePlan $plan, int $issuesCount, ?User $actor = null, ?Collection $assignees = null): void
     {
         $plan->loadMissing('station');
 
         $recipients = $plan->station->users()
-            ->wherePivotIn('role', MembershipRole::operatingValues())
+            ->wherePivotIn('role', $plan->station->rolesAllowedTo(StationCapability::ManageMaintenance))
             ->when($actor !== null, fn ($query) => $query->whereKeyNot($actor?->id))
             ->whereNull('users.disabled_at')
             ->orderBy('users.id')
             ->get()
             ->values();
+        $assignees = ($assignees ?? collect())
+            ->filter(fn (User $user): bool => $user->isActive() && ! $user->is($actor))
+            ->unique('id')
+            ->values();
         $dueOn = $plan->next_due_on === null ? '' : " Échéance : {$plan->next_due_on->format('d.m.Y')}.";
+        $message = ($issuesCount > 1
+            ? "« {$plan->name} » est à prévoir pour {$issuesCount} matériels."
+            : "« {$plan->name} » est à prévoir pour 1 matériel.").$dueOn;
+        $context = ['kind' => 'maintenance_due', 'plan_id' => $plan->id, 'issues_count' => $issuesCount];
 
         $this->send(
-            $recipients,
+            $recipients->reject(fn (User $user): bool => $assignees->contains('id', $user->id))->values(),
             'equipment',
             $plan->station,
             'Entretien à prévoir',
-            ($issuesCount > 1
-                ? "« {$plan->name} » est à prévoir pour {$issuesCount} matériels."
-                : "« {$plan->name} » est à prévoir pour 1 matériel.").$dueOn,
+            $message,
             route('maintenance.index', absolute: false),
-            ['kind' => 'maintenance_due', 'plan_id' => $plan->id, 'issues_count' => $issuesCount],
+            $context,
+        );
+        $this->send(
+            $assignees,
+            'equipment',
+            $plan->station,
+            'Entretien à prévoir',
+            "{$message} Vous en êtes responsable.",
+            route('issues.index', ['assigned' => 'me'], absolute: false),
+            $context,
         );
     }
 
@@ -342,33 +358,14 @@ class ImportantEventNotifier
     }
 
     /**
-     * Active managers of the station, excluding the actor.
+     * Active members whose role holds the capability in the station, excluding the actor.
      *
      * @return Collection<int, User>
      */
-    private function stationManagers(Station $station, User $actor): Collection
-    {
-        return $this->stationMembersWithRoles($station, $actor, [MembershipRole::Manager->value]);
-    }
-
-    /**
-     * Active managers and technicians of the station (the equipment desk), excluding the actor.
-     *
-     * @return Collection<int, User>
-     */
-    private function stationDesk(Station $station, User $actor): Collection
-    {
-        return $this->stationMembersWithRoles($station, $actor, MembershipRole::operatingValues());
-    }
-
-    /**
-     * @param  list<string>  $roles
-     * @return Collection<int, User>
-     */
-    private function stationMembersWithRoles(Station $station, User $actor, array $roles): Collection
+    private function stationMembersAllowedTo(Station $station, User $actor, StationCapability $capability): Collection
     {
         return $station->users()
-            ->wherePivotIn('role', $roles)
+            ->wherePivotIn('role', $station->rolesAllowedTo($capability))
             ->whereKeyNot($actor->id)
             ->whereNull('users.disabled_at')
             ->orderBy('users.id')

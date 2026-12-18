@@ -107,6 +107,7 @@ type PlanRow = {
     odometer_km: number | null;
     state: DueState;
     open_issues_count: number;
+    assignees: UserReference[];
 };
 
 type HistoryRow = {
@@ -155,7 +156,7 @@ const props = defineProps<{
     conditions: Array<{ value: string; label: string }>;
     canManage: boolean;
     canManagePlans: boolean;
-    /** Members a work order can be assigned to; empty for people who cannot assign. */
+    /** Members a work order or a plan can be assigned to; empty for people who cannot assign. */
     members: UserReference[];
 }>();
 
@@ -446,6 +447,7 @@ const deleteOpen = computed({
                     v-if="canManagePlans"
                     :items="loadedTargets?.items"
                     :categories="loadedTargets?.categories"
+                    :members="members"
                     :loading-targets="loadingTargets"
                     @opened="loadTargets"
                 />
@@ -949,6 +951,10 @@ const deleteOpen = computed({
                                 >
                                     {{ stateLabels[plan.state] }}
                                 </span>
+                                <IssueAssignees
+                                    :assignees="plan.assignees"
+                                    class="mt-2 font-normal"
+                                />
                             </th>
                             <td class="p-3 align-top">
                                 <Link
@@ -1025,6 +1031,7 @@ const deleteOpen = computed({
                                     </Button>
                                     <MaintenancePlanDialog
                                         :plan="plan"
+                                        :members="members"
                                         size="sm"
                                         variant="outline"
                                     />
@@ -1056,6 +1063,7 @@ const deleteOpen = computed({
                     <MaintenancePlanDialog
                         :items="loadedTargets?.items"
                         :categories="loadedTargets?.categories"
+                        :members="members"
                         :loading-targets="loadingTargets"
                         @opened="loadTargets"
                     />

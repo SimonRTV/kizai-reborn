@@ -83,4 +83,6 @@ export type PlanningFilters = {
     location: number | null;
     search: string | null;
     page: number;
+    /** Only maintenance: no reservation bars, and only the resources concerned by maintenance. */
+    maintenance: boolean;
 };

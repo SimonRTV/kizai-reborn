@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Ledger\CorrectLedgerEntry;
 use App\Actions\Ledger\ExportLedgerCsv;
 use App\Enums\LedgerEventType;
+use App\Enums\StationCapability;
 use App\Http\Requests\Checkouts\ExportLedgerRequest;
 use App\Http\Requests\Checkouts\IndexLedgerRequest;
 use App\Http\Requests\Checkouts\StoreLedgerCorrectionRequest;
@@ -48,7 +49,7 @@ class LedgerController extends Controller
                 ->map(fn (LedgerEventType $type): array => ['value' => $type->value, 'label' => $type->filterLabel()])
                 ->values()
                 ->all(),
-            'canCorrect' => $user->can(LedgerEntryPolicy::CORRECT) && $user->managesStation($station),
+            'canCorrect' => $user->can(LedgerEntryPolicy::CORRECT) && $user->canInStation($station, StationCapability::ViewLedger),
             'canExport' => $user->can('export', LedgerEntry::class),
             'timezone' => $station->timezone,
         ]);

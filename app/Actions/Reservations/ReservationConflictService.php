@@ -5,6 +5,7 @@ namespace App\Actions\Reservations;
 use App\Enums\LedgerEventType;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\LedgerEntry;
 use App\Models\Reservation;
@@ -197,7 +198,7 @@ class ReservationConflictService
             return collect();
         }
 
-        $viewerCanManage = $viewer === null || $viewer->operatesStation($reservation->station);
+        $viewerCanManage = $viewer === null || $viewer->canInStation($reservation->station, StationCapability::OperateDesk);
 
         return $this->find(
             $reservation->station,
@@ -244,7 +245,7 @@ class ReservationConflictService
             $openReservations->min('starts_at'),
             $openReservations->max('ends_at'),
         );
-        $viewerCanManage = $viewer === null || $viewer->operatesStation($station);
+        $viewerCanManage = $viewer === null || $viewer->canInStation($station, StationCapability::OperateDesk);
         $now = now();
 
         foreach ($openReservations as $reservation) {

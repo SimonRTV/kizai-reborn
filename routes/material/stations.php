@@ -6,6 +6,7 @@ use App\Http\Controllers\EquipmentCategoryController;
 use App\Http\Controllers\LocationController;
 use App\Http\Controllers\StationController;
 use App\Http\Controllers\StationInvitationController;
+use App\Http\Controllers\StationRoleController;
 use App\Http\Middleware\EnsureActiveStation;
 use Illuminate\Support\Facades\Route;
 
@@ -45,6 +46,11 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
             ->name('station.invitations.resend');
         Route::delete('station/invitations/{station_invitation}', [StationInvitationController::class, 'destroy'])
             ->name('station.invitations.destroy');
+
+        Route::get('station/settings/roles', [StationRoleController::class, 'edit'])
+            ->name('station.roles.edit')
+            ->withHead(title: 'Rôles de la station');
+        Route::put('station/settings/roles', [StationRoleController::class, 'update'])->name('station.roles.update');
 
         Route::get('station/settings/locations', [LocationController::class, 'index'])
             ->name('locations.index')

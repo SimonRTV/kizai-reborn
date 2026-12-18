@@ -4,6 +4,7 @@ namespace Tests\Feature\Material;
 
 use App\Enums\EquipmentCondition;
 use App\Enums\MembershipRole;
+use App\Enums\StationCapability;
 use App\Models\EquipmentCategory;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
@@ -48,10 +49,10 @@ class TechnicianRoleTest extends TestCase
     {
         $this->assertSame(['manager', 'technician', 'member'], array_column(MembershipRole::cases(), 'value'));
         $this->assertSame('Technicien', MembershipRole::Technician->label());
-        $this->assertSame(['manager', 'technician'], MembershipRole::operatingValues());
-        $this->assertTrue($this->technician->operatesStation($this->station));
+        $this->assertSame(['manager', 'technician'], $this->station->rolesAllowedTo(StationCapability::OperateDesk));
+        $this->assertTrue($this->technician->canInStation($this->station, StationCapability::OperateDesk));
         $this->assertFalse($this->technician->managesStation($this->station));
-        $this->assertFalse($this->member->operatesStation($this->station));
+        $this->assertFalse($this->member->canInStation($this->station, StationCapability::OperateDesk));
     }
 
     public function test_technicians_always_have_self_service_but_auto_approval_stays_a_per_member_flag(): void

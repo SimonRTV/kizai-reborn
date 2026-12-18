@@ -11,6 +11,7 @@ use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Http\Requests\Catalog\IndexKitRequest;
 use App\Http\Requests\Catalog\StoreKitRequest;
 use App\Http\Requests\Catalog\UpdateKitRequest;
@@ -97,7 +98,7 @@ class KitController extends Controller
 
         return Inertia::render('kits/Show', [
             'kit' => $kit,
-            'upcomingReservations' => $this->upcomingReservations($kit, $user, $user->operatesStation($station)),
+            'upcomingReservations' => $this->upcomingReservations($kit, $user, $user->canInStation($station, StationCapability::OperateDesk)),
             'timezone' => $station->timezone,
             'qrCode' => $qrCodes->dataUri(route('scan.kits.show', $kit)),
             'vehicleUrl' => $kit->vehicle !== null && Route::has('vehicles.show')

@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Reservations;
 
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\Reservation;
 use App\Models\Station;
 use App\Models\User;
@@ -42,7 +43,7 @@ class IndexReservationRequest extends FormRequest
      */
     public function filters(Station $station, User $user): array
     {
-        $canManage = $user->operatesStation($station);
+        $canManage = $user->canInStation($station, StationCapability::OperateDesk);
         $view = $this->string('view')->toString() === 'list' ? 'list' : 'calendar';
         $attention = match ($this->string('attention')->toString()) {
             'overdue' => 'overdue',

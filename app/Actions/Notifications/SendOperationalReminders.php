@@ -4,9 +4,9 @@ namespace App\Actions\Notifications;
 
 use App\Actions\Maintenance\MaintenanceOverview;
 use App\Enums\EquipmentIssueStatus;
-use App\Enums\MembershipRole;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentIssue;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
@@ -394,7 +394,7 @@ class SendOperationalReminders
     private function stationManagers(Station $station): Collection
     {
         return $this->managersByStation[$station->id] ??= $station->users()
-            ->wherePivotIn('role', MembershipRole::operatingValues())
+            ->wherePivotIn('role', $station->rolesAllowedTo(StationCapability::OperateDesk))
             ->orderBy('users.id')
             ->get()
             ->toBase();

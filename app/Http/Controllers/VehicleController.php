@@ -12,6 +12,7 @@ use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\LocationType;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Http\Requests\Vehicles\IndexVehicleRequest;
 use App\Http\Requests\Vehicles\StoreVehicleRequest;
 use App\Http\Requests\Vehicles\UpdateVehicleRequest;
@@ -99,7 +100,7 @@ class VehicleController extends Controller
         Gate::authorize('view', $vehicle);
         /** @var User $user */
         $user = $request->user();
-        $canManage = $user->operatesStation($station);
+        $canManage = $user->canInStation($station, StationCapability::OperateDesk);
         $vehicle->load([
             'equipmentItem.attachments',
             'equipmentItem.category:id,name',

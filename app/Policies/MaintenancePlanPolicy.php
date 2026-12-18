@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\MaintenancePlan;
 use App\Models\User;
 
@@ -34,14 +35,14 @@ class MaintenancePlanPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::MANAGE) && $station !== null && $user->operatesStation($station);
+        return $user->can(self::MANAGE) && $station !== null && $user->canInStation($station, StationCapability::ManageMaintenance);
     }
 
     public function update(User $user, MaintenancePlan $maintenancePlan): bool
     {
         return $user->can(self::MANAGE)
             && $user->current_station_id === $maintenancePlan->station_id
-            && $user->operatesStation($maintenancePlan->station);
+            && $user->canInStation($maintenancePlan->station, StationCapability::ManageMaintenance);
     }
 
     public function delete(User $user, MaintenancePlan $maintenancePlan): bool

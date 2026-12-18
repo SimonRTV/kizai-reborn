@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\User;
 
@@ -43,14 +44,14 @@ class EquipmentItemPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::MANAGE) && $station !== null && $user->managesStation($station);
+        return $user->can(self::MANAGE) && $station !== null && $user->canInStation($station, StationCapability::ManageCatalog);
     }
 
     public function update(User $user, EquipmentItem $equipmentItem): bool
     {
         return $this->view($user, $equipmentItem)
             && $user->can(self::MANAGE)
-            && $user->managesStation($equipmentItem->station);
+            && $user->canInStation($equipmentItem->station, StationCapability::ManageCatalog);
     }
 
     /**
@@ -60,7 +61,7 @@ class EquipmentItemPolicy
     {
         return $this->view($user, $equipmentItem)
             && $user->can(self::MANAGE)
-            && $user->operatesStation($equipmentItem->station);
+            && $user->canInStation($equipmentItem->station, StationCapability::ManageMaintenance);
     }
 
     public function retire(User $user, EquipmentItem $equipmentItem): bool
@@ -75,13 +76,13 @@ class EquipmentItemPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::VIEW) && $station !== null && $user->managesStation($station);
+        return $user->can(self::VIEW) && $station !== null && $user->canInStation($station, StationCapability::ViewFinancials);
     }
 
     public function printLabels(User $user): bool
     {
         $station = $user->currentStation;
 
-        return $user->can(self::PRINT_LABELS) && $station !== null && $user->operatesStation($station);
+        return $user->can(self::PRINT_LABELS) && $station !== null && $user->canInStation($station, StationCapability::PrintLabels);
     }
 }

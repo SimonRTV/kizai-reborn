@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Enums\HandoffMode;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\Reservation;
 use App\Models\User;
 
@@ -74,7 +75,7 @@ class ReservationPolicy
             return false;
         }
 
-        return $user->managesStation($reservation->station)
+        return $user->canInStation($reservation->station, StationCapability::ManageReservations)
             || ($reservation->requested_by_id === $user->id
                 && in_array($reservation->status, [ReservationStatus::Draft, ReservationStatus::Requested], true));
     }
@@ -91,7 +92,7 @@ class ReservationPolicy
             return false;
         }
 
-        return $user->managesStation($reservation->station)
+        return $user->canInStation($reservation->station, StationCapability::ManageReservations)
             || ! $reservation->items()
                 ->whereIn('status', [
                     ReservationItemStatus::Issued,
@@ -117,7 +118,7 @@ class ReservationPolicy
     {
         return $user->can(self::CREATE)
             && $this->view($user, $reservation)
-            && ($user->managesStation($reservation->station)
+            && ($user->canInStation($reservation->station, StationCapability::ManageReservations)
                 || $reservation->requested_by_id === $user->id
                 || $reservation->responsible_user_id === $user->id);
     }
@@ -126,7 +127,7 @@ class ReservationPolicy
     {
         return $user->can(self::APPROVE)
             && $user->current_station_id === $reservation->station_id
-            && $user->managesStation($reservation->station);
+            && $user->canInStation($reservation->station, StationCapability::ManageReservations);
     }
 
     public function checkout(User $user, Reservation $reservation): bool
@@ -145,7 +146,7 @@ class ReservationPolicy
     {
         return $user->can(self::RETURN)
             && $this->concernsOrOperates($user, $reservation)
-            && ($user->operatesStation($reservation->station)
+            && ($user->canInStation($reservation->station, StationCapability::OperateDesk)
                 || ($reservation->responsible_user_id === $user->id && $user->canSelfServiceFor($reservation->station)));
     }
 
@@ -153,7 +154,7 @@ class ReservationPolicy
     {
         return $user->can(self::INSPECT_RETURNS)
             && $user->current_station_id === $reservation->station_id
-            && $user->operatesStation($reservation->station);
+            && $user->canInStation($reservation->station, StationCapability::OperateDesk);
     }
 
     public function useQrCheckout(User $user): bool
@@ -167,7 +168,7 @@ class ReservationPolicy
     private function concernsOrManages(User $user, Reservation $reservation): bool
     {
         return $user->current_station_id === $reservation->station_id
-            && ($user->managesStation($reservation->station) || $reservation->concerns($user));
+            && ($user->canInStation($reservation->station, StationCapability::ManageReservations) || $reservation->concerns($user));
     }
 
     /**
@@ -179,7 +180,7 @@ class ReservationPolicy
     private function concernsOrOperates(User $user, Reservation $reservation): bool
     {
         return $user->current_station_id === $reservation->station_id
-            && ($user->operatesStation($reservation->station) || $reservation->concerns($user));
+            && ($user->canInStation($reservation->station, StationCapability::OperateDesk) || $reservation->concerns($user));
     }
 
     private function worksOnProductionOf(User $user, Reservation $reservation): bool
@@ -196,7 +197,7 @@ class ReservationPolicy
     private function canHandOff(User $user, Reservation $reservation): bool
     {
         return $this->concernsOrOperates($user, $reservation)
-            && ($user->operatesStation($reservation->station)
+            && ($user->canInStation($reservation->station, StationCapability::OperateDesk)
                 || ($reservation->handoff_mode === HandoffMode::SelfService
                     && $reservation->responsible_user_id === $user->id
                     && $user->canSelfServiceFor($reservation->station)));

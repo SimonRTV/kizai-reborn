@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\User;
 use App\Models\Vehicle;
 
@@ -34,7 +35,7 @@ class VehiclePolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::MANAGE) && $station !== null && $user->managesStation($station);
+        return $user->can(self::MANAGE) && $station !== null && $user->canInStation($station, StationCapability::ManageVehicles);
     }
 
     /**
@@ -62,6 +63,6 @@ class VehiclePolicy
     {
         return $user->can(self::MANAGE)
             && $user->current_station_id === $vehicle->station_id
-            && $user->managesStation($vehicle->station);
+            && $user->canInStation($vehicle->station, StationCapability::ManageVehicles);
     }
 }

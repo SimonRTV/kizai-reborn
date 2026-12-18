@@ -6,6 +6,7 @@ use App\Actions\ConditionReports\ConditionReportService;
 use App\Actions\Reservations\SaveReservation;
 use App\Enums\EquipmentCondition;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\Reservation;
 use App\Models\Station;
@@ -69,7 +70,7 @@ class CreateQrCheckout
             $startsAt = now();
             $canCheckoutImmediately = $actor->can(ReservationPolicy::APPROVE)
                 && $actor->can(ReservationPolicy::HANDOFF)
-                && ($actor->managesStation($station)
+                && ($actor->canInStation($station, StationCapability::ManageReservations)
                     || ($responsibleUser->is($actor)
                         && $actor->canAutoApproveFor($station)
                         && $actor->canSelfServiceFor($station)));
@@ -98,7 +99,7 @@ class CreateQrCheckout
                 'title' => Str::limit("Sortie QR · {$localTimestamp} · {$responsibleUser->name}", 160, ''),
                 'purpose' => $data['purpose'],
                 'destination' => $data['destination'],
-                'handoff_mode' => $actor->managesStation($station) || ! $responsibleUser->canSelfServiceFor($station)
+                'handoff_mode' => $actor->canInStation($station, StationCapability::ManageReservations) || ! $responsibleUser->canSelfServiceFor($station)
                     ? 'manager'
                     : 'self_service',
                 'starts_at' => $startsAt->clone()->setTimezone($station->timezone)->format('Y-m-d H:i:s'),

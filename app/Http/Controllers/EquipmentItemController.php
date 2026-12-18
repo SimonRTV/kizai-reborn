@@ -16,6 +16,7 @@ use App\Enums\EquipmentCondition;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Http\Requests\Catalog\IndexEquipmentItemRequest;
 use App\Http\Requests\Catalog\StoreEquipmentItemRequest;
 use App\Http\Requests\Catalog\UpdateEquipmentConditionRequest;
@@ -154,7 +155,7 @@ class EquipmentItemController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $canManage = $user->operatesStation($station);
+        $canManage = $user->canInStation($station, StationCapability::OperateDesk);
         $equipmentItem->load(['category', 'currentLocation', 'kits', 'kits.attachments', 'attachments']);
         $canRetire = Gate::allows('retire', $equipmentItem);
         $canReturnToService = Gate::allows('returnToService', [EquipmentIssue::class, $equipmentItem]);

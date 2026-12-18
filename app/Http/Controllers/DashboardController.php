@@ -12,6 +12,7 @@ use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\MembershipRole;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\Reservation;
@@ -51,7 +52,7 @@ class DashboardController extends Controller
         }
 
         $role = MembershipRole::from((string) $user->membershipFor($station)?->getAttribute('role'));
-        $isManagementView = $role->canOperateStation();
+        $isManagementView = $station->allows($role, StationCapability::OperateDesk);
         $canViewReservations = $user->can('viewAny', Reservation::class);
         $canViewIssues = $user->can('viewAny', EquipmentIssue::class);
         $now = now();

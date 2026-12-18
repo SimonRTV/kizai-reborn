@@ -36,6 +36,7 @@ class IndexPlanningRequest extends FormRequest
             'category' => ['nullable'],
             'location' => ['nullable'],
             'search' => ['nullable', 'string'],
+            'maintenance' => ['nullable'],
             'page' => ['nullable'],
         ];
     }
@@ -45,7 +46,7 @@ class IndexPlanningRequest extends FormRequest
      * either, it also holds the weeks before that Monday.
      *
      * @param  list<string>  $groups  the groupings the viewer may use, preferred first
-     * @return array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int}
+     * @return array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int, maintenance: bool}
      */
     public function filters(Station $station, User $user, array $groups): array
     {
@@ -70,6 +71,7 @@ class IndexPlanningRequest extends FormRequest
             'location' => $location > 0 ? $location : null,
             'search' => $search === '' ? null : mb_substr($search, 0, 100),
             'page' => max(1, $page),
+            'maintenance' => $this->boolean('maintenance'),
         ];
     }
 }

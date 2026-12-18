@@ -22,6 +22,7 @@ type PlanRow = {
     is_active: boolean;
     notes: string | null;
     state: 'overdue' | 'due' | 'scheduled' | 'unscheduled' | 'inactive';
+    assignees: Array<{ id: number; name: string }>;
 };
 
 type IssueRow = {
@@ -49,6 +50,8 @@ export type EquipmentMaintenance = {
     odometer_km: number | null;
     can_plan: boolean;
     can_view_issues: boolean;
+    /** Members a new plan can be assigned to; empty for people who cannot plan. */
+    members: Array<{ id: number; name: string }>;
 };
 
 /**
@@ -190,6 +193,7 @@ const isEmpty = computed(
                         name: equipmentItem.name,
                         odometer_km: maintenance.odometer_km,
                     }"
+                    :members="maintenance.members"
                     trigger-label="Planifier un entretien"
                     size="sm"
                     variant="outline"
@@ -242,6 +246,10 @@ const isEmpty = computed(
                                 · dernier le {{ formatDay(plan.last_done_on) }}
                             </template>
                         </p>
+                        <IssueAssignees
+                            :assignees="plan.assignees"
+                            class="mt-2"
+                        />
                     </div>
                     <div class="text-right">
                         <p class="text-sm font-medium">

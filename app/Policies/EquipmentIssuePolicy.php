@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\User;
@@ -28,7 +29,7 @@ class EquipmentIssuePolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::VIEW) && $station !== null && $user->operatesStation($station);
+        return $user->can(self::VIEW) && $station !== null && $user->canInStation($station, StationCapability::ManageMaintenance);
     }
 
     /**
@@ -61,7 +62,7 @@ class EquipmentIssuePolicy
     {
         return $user->can(self::MANAGE)
             && $user->current_station_id === $equipmentItem->station_id
-            && $user->operatesStation($equipmentItem->station);
+            && $user->canInStation($equipmentItem->station, StationCapability::ManageMaintenance);
     }
 
     public function returnToService(User $user, EquipmentItem $equipmentItem): bool
@@ -82,6 +83,6 @@ class EquipmentIssuePolicy
     private function operatesIssueStation(User $user, EquipmentIssue $issue): bool
     {
         return $user->current_station_id === $issue->station_id
-            && $user->operatesStation($issue->station);
+            && $user->canInStation($issue->station, StationCapability::ManageMaintenance);
     }
 }

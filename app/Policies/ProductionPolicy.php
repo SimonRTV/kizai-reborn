@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\Production;
 use App\Models\User;
 
@@ -45,7 +46,7 @@ class ProductionPolicy
     {
         return $user->can(self::MANAGE)
             && $user->current_station_id === $production->station_id
-            && ($user->managesStation($production->station)
+            && ($user->canInStation($production->station, StationCapability::ManageProductions)
                 || $production->created_by_id === $user->id
                 || $production->lead_user_id === $user->id);
     }

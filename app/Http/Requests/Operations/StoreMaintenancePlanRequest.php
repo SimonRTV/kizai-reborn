@@ -2,9 +2,12 @@
 
 namespace App\Http\Requests\Operations;
 
+use App\Actions\Issues\AssignEquipmentIssue;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Models\EquipmentItem;
 use App\Models\MaintenancePlan;
+use App\Models\User;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -12,6 +15,9 @@ use Illuminate\Validation\Validator;
 
 class StoreMaintenancePlanRequest extends FormRequest
 {
+    /** @var list<int>|null */
+    private ?array $assignableIds = null;
+
     public function authorize(): bool
     {
         return $this->user()?->can('create', MaintenancePlan::class) ?? false;
@@ -83,11 +89,12 @@ class StoreMaintenancePlanRequest extends FormRequest
             'next_due_on' => 'prochaine échéance',
             'next_due_km' => 'prochain kilométrage',
             'notes' => 'notes',
+            'assignee_ids' => 'responsables',
         ];
     }
 
     /**
-     * @return array{equipment_item_id?: string|null, equipment_category_id?: int|null, name: string, interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, notes: string|null, is_active: bool}
+     * @return array{equipment_item_id?: string|null, equipment_category_id?: int|null, name: string, interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, notes: string|null, is_active: bool, assignee_ids: list<int>|null}
      */
     public function payload(): array
     {
@@ -99,7 +106,8 @@ class StoreMaintenancePlanRequest extends FormRequest
     }
 
     /**
-     * The fields shared by creation and update.
+     * The fields shared by creation and update. Responsible people are active members of the station who may
+     * view incidents (the people a work order can be assigned to); leaving `assignee_ids` out keeps them as they are.
      *
      * @return array<string, ValidationRule|array<mixed>|string>
      */
@@ -114,6 +122,16 @@ class StoreMaintenancePlanRequest extends FormRequest
             'next_due_km' => ['nullable', 'integer', 'min:0', 'max:4000000'],
             'notes' => ['nullable', 'string', 'max:2000'],
             'is_active' => ['nullable', 'boolean'],
+            'assignee_ids' => ['sometimes', 'array', 'max:20'],
+            'assignee_ids.*' => [
+                'integer',
+                'distinct',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! in_array((int) $value, $this->assignableIds(), true)) {
+                        $fail('Seuls les membres actifs de la station autorisés à consulter les incidents peuvent être responsables.');
+                    }
+                },
+            ],
         ];
     }
 
@@ -138,7 +156,7 @@ class StoreMaintenancePlanRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, notes: string|null, is_active: bool}
+     * @return array{name: string, interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, notes: string|null, is_active: bool, assignee_ids: list<int>|null}
      */
     protected function planPayload(): array
     {
@@ -151,7 +169,31 @@ class StoreMaintenancePlanRequest extends FormRequest
             'next_due_km' => $this->filled('next_due_km') ? $this->integer('next_due_km') : null,
             'notes' => $this->filled('notes') ? $this->string('notes')->trim()->toString() : null,
             'is_active' => $this->has('is_active') ? $this->boolean('is_active') : true,
+            'assignee_ids' => $this->has('assignee_ids')
+                ? array_values(array_map('intval', (array) $this->input('assignee_ids', [])))
+                : null,
         ];
+    }
+
+    /**
+     * Ids of the members that may be made responsible, computed once per request. The current responsible
+     * people of an edited plan are not refused when they are no longer assignable: the action drops them.
+     *
+     * @return list<int>
+     */
+    private function assignableIds(): array
+    {
+        if ($this->assignableIds !== null) {
+            return $this->assignableIds;
+        }
+
+        $station = $this->user()?->currentStation;
+        $plan = $this->route('maintenance_plan');
+
+        return $this->assignableIds = array_values(array_unique([
+            ...($station === null ? [] : AssignEquipmentIssue::assignableMembers($station)->map(fn (User $member): int => $member->id)->all()),
+            ...($plan instanceof MaintenancePlan ? $plan->assignees()->get(['users.id'])->map(fn (User $user): int => $user->id)->all() : []),
+        ]));
     }
 
     /**

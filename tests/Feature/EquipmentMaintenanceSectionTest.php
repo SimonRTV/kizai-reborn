@@ -110,6 +110,7 @@ class EquipmentMaintenanceSectionTest extends TestCase
                     'is_active' => true,
                     'notes' => 'Kit dans l’armoire B.',
                     'state' => 'overdue',
+                    'assignees' => [],
                 ])
                 ->where('maintenance.plans.1.id', $categoryPlan->id)
                 ->where('maintenance.plans.1.scope', 'category')

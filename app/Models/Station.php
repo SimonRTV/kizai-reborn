@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Enums\MembershipRole;
+use App\Enums\StationCapability;
 use Carbon\CarbonInterface;
 use Database\Factories\StationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -19,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $currency
  * @property bool $self_return_requires_inspection
  * @property int $ledger_sequence
+ * @property array<string, array<string, bool>>|null $role_capabilities
  * @property CarbonInterface|null $archived_at
  * @property-read Collection<int, User> $users
  * @property-read Collection<int, StationInvitation> $invitations
@@ -34,7 +37,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property-read Collection<int, Vehicle> $vehicles
  * @property-read Collection<int, MaintenancePlan> $maintenancePlans
  */
-#[Fillable(['name', 'slug', 'timezone', 'currency', 'self_return_requires_inspection', 'ledger_sequence', 'archived_at'])]
+#[Fillable(['name', 'slug', 'timezone', 'currency', 'self_return_requires_inspection', 'ledger_sequence', 'role_capabilities', 'archived_at'])]
 class Station extends Model
 {
     /** @use HasFactory<StationFactory> */
@@ -53,8 +56,45 @@ class Station extends Model
         return [
             'self_return_requires_inspection' => 'boolean',
             'ledger_sequence' => 'integer',
+            'role_capabilities' => 'array',
             'archived_at' => 'datetime',
         ];
+    }
+
+    /**
+     * Whether members holding the role may use the capability in this station.
+     *
+     * Managers always may. For technicians and members, the station's own choice (`role_capabilities`, which
+     * only stores what differs from the defaults) wins over StationCapability::defaultRoles(), and a
+     * capability is only effective together with the ones it requires.
+     */
+    public function allows(MembershipRole $role, StationCapability $capability): bool
+    {
+        if ($role === MembershipRole::Manager) {
+            return true;
+        }
+
+        $granted = $this->role_capabilities[$role->value][$capability->value]
+            ?? in_array($role, $capability->defaultRoles(), true);
+
+        if (! $granted) {
+            return false;
+        }
+
+        return array_all($capability->requires(), fn (StationCapability $required): bool => $this->allows($role, $required));
+    }
+
+    /**
+     * Membership role values holding the capability, for membership pivot queries.
+     *
+     * @return list<string>
+     */
+    public function rolesAllowedTo(StationCapability $capability): array
+    {
+        return array_values(array_map(
+            fn (MembershipRole $role): string => $role->value,
+            array_filter(MembershipRole::cases(), fn (MembershipRole $role): bool => $this->allows($role, $capability)),
+        ));
     }
 
     /** @return BelongsToMany<User, $this> */

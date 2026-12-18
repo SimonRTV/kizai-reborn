@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Reservations;
 
 use App\Enums\HandoffMode;
+use App\Enums\StationCapability;
 use App\Http\Requests\Productions\SelectableProductionRule;
 use App\Models\Reservation;
 use App\Models\User;
@@ -78,7 +79,7 @@ class StoreReservationRequest extends FormRequest
                 return;
             }
 
-            if (! $user->managesStation($station) && $this->integer('responsible_user_id') !== $user->id) {
+            if (! $user->canInStation($station, StationCapability::ManageReservations) && $this->integer('responsible_user_id') !== $user->id) {
                 $validator->errors()->add('responsible_user_id', 'Les membres ne peuvent réserver du matériel que pour eux-mêmes.');
             }
 

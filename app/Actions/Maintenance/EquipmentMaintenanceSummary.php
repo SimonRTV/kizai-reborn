@@ -2,6 +2,7 @@
 
 namespace App\Actions\Maintenance;
 
+use App\Actions\Issues\AssignEquipmentIssue;
 use App\Enums\EquipmentIssueStatus;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Models\EquipmentIssue;
@@ -19,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
  * many problems are being followed up, so nobody reports the same fault twice. The open work orders and
  * the history of the last resolved ones are for the people who may view the issues of the station.
  *
- * @phpstan-type PlanRow array{id: int, name: string, scope: 'item'|'category', interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, last_done_on: string|null, is_active: bool, notes: string|null, state: string}
+ * @phpstan-type PlanRow array{id: int, name: string, scope: 'item'|'category', interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, last_done_on: string|null, is_active: bool, notes: string|null, state: string, assignees: list<array{id: int, name: string}>}
  * @phpstan-type IssueRow array{id: int, type: string, description: string, resolution_notes: string|null, opened_at: string, resolved_at: string|null, scheduled_for: string|null, expected_back_on: string|null, vendor: string|null, cost_cents: int|null, plan: array{id: int, name: string}|null, assignees: list<array{id: int, name: string}>}
  */
 class EquipmentMaintenanceSummary
@@ -30,7 +31,7 @@ class EquipmentMaintenanceSummary
     public function __construct(private MaintenancePlanSchedule $schedule) {}
 
     /**
-     * @return array{plans: list<PlanRow>, open_issues_count: int, open_issues: list<IssueRow>|null, history: list<IssueRow>|null, has_vehicle: bool, odometer_km: int|null, can_plan: bool, can_view_issues: bool}
+     * @return array{plans: list<PlanRow>, open_issues_count: int, open_issues: list<IssueRow>|null, history: list<IssueRow>|null, has_vehicle: bool, odometer_km: int|null, can_plan: bool, can_view_issues: bool, members: list<array{id: int, name: string}>}
      */
     public function handle(EquipmentItem $equipmentItem, User $user): array
     {
@@ -55,9 +56,12 @@ class EquipmentMaintenanceSummary
                 ->orderByRaw('next_due_on is null')
                 ->orderBy('next_due_on')
                 ->orderBy('name')
+                ->with('assignees:id,name')
                 ->get()
                 ->all()))
             : [];
+        $canPlan = $equipmentItem->lifecycle_status !== EquipmentLifecycleStatus::Retired
+            && Gate::forUser($user)->allows('create', MaintenancePlan::class);
 
         $openIssues = $equipmentItem->issues()
             ->where('status', EquipmentIssueStatus::Open)
@@ -85,9 +89,12 @@ class EquipmentMaintenanceSummary
                 : null,
             'has_vehicle' => $vehicle !== null,
             'odometer_km' => $vehicle?->odometer_km,
-            'can_plan' => $equipmentItem->lifecycle_status !== EquipmentLifecycleStatus::Retired
-                && Gate::forUser($user)->allows('create', MaintenancePlan::class),
+            'can_plan' => $canPlan,
             'can_view_issues' => $canViewIssues,
+            // The members a new plan can be assigned to: only for the people who may plan.
+            'members' => $canPlan
+                ? array_values(AssignEquipmentIssue::assignableMembers($station)->map(fn (User $member): array => ['id' => $member->id, 'name' => $member->name])->all())
+                : [],
         ];
     }
 
@@ -109,6 +116,7 @@ class EquipmentMaintenanceSummary
             'is_active' => $plan->is_active,
             'notes' => $plan->notes,
             'state' => $plan->is_active ? $this->schedule->state($plan, $today) : 'inactive',
+            'assignees' => MaintenanceOverview::assignees($plan),
         ];
     }
 

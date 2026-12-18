@@ -7,6 +7,7 @@ use App\Actions\Notifications\ImportantEventNotifier;
 use App\Enums\LedgerEventType;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
@@ -82,7 +83,7 @@ class ExtendReservation
                 ->reject(fn (Reservation $conflict): bool => $conflict->status === ReservationStatus::Requested)
                 ->values();
 
-            if ($conflicts->isNotEmpty() && ! $actor->managesStation($station)) {
+            if ($conflicts->isNotEmpty() && ! $actor->canInStation($station, StationCapability::ManageReservations)) {
                 /** @var Reservation $first */
                 $first = $conflicts->first();
 

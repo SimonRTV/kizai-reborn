@@ -45,7 +45,7 @@ class UpdateMaintenancePlanRequest extends StoreMaintenancePlanRequest
     }
 
     /**
-     * @return array{name: string, interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, notes: string|null, is_active: bool}
+     * @return array{name: string, interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, notes: string|null, is_active: bool, assignee_ids: list<int>|null}
      */
     public function payload(): array
     {

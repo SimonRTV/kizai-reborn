@@ -12,6 +12,7 @@ use App\Enums\EquipmentCondition;
 use App\Enums\EquipmentIssueStatus;
 use App\Enums\EquipmentIssueType;
 use App\Enums\EquipmentLifecycleStatus;
+use App\Enums\StationCapability;
 use App\Http\Requests\Operations\AssignEquipmentIssueRequest;
 use App\Http\Requests\Operations\CompleteEquipmentIssueRequest;
 use App\Http\Requests\Operations\IndexEquipmentIssueRequest;
@@ -126,7 +127,7 @@ class EquipmentIssueController extends Controller
                 ->values(),
             'lifecycleStatuses' => array_column(ResolveEquipmentIssue::OUTCOMES, 'value'),
             'canManage' => $user->can(EquipmentIssuePolicy::MANAGE)
-                && $user->operatesStation($station),
+                && $user->canInStation($station, StationCapability::ManageMaintenance),
         ]);
     }
 

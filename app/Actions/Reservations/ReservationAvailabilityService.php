@@ -5,6 +5,7 @@ namespace App\Actions\Reservations;
 use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\Kit;
 use App\Models\Reservation;
@@ -105,7 +106,7 @@ class ReservationAvailabilityService
             ->filter(fn (EquipmentItem $equipment): bool => $availableIds->has($equipment->id))
             ->values();
         $reasonFor = fn (EquipmentItem $equipment): string => $this->unavailabilityReason($station, $equipment, $indivisible, $operationalBlockers, $conflicts, $startsAt, $endsAt);
-        $viewerCanManage = $viewer !== null && $viewer->operatesStation($station);
+        $viewerCanManage = $viewer !== null && $viewer->canInStation($station, StationCapability::OperateDesk);
         $blockingSummaries = $conflicts
             ->mapWithKeys(fn (Reservation $conflict): array => [$conflict->id => $this->conflicts->blockingSummary($conflict, $viewer, $viewerCanManage)])
             ->all();

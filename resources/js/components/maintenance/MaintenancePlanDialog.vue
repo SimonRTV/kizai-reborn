@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
-import type { NamedOption } from '@/types';
+import type { NamedOption, UserReference } from '@/types';
 
 type TargetItem = {
     id: string;
@@ -44,6 +44,7 @@ type EditablePlan = {
     equipment_item?: { id: string; asset_tag: string; name: string } | null;
     category?: NamedOption | null;
     odometer_km?: number | null;
+    assignees?: UserReference[];
 };
 
 /**
@@ -51,7 +52,7 @@ type EditablePlan = {
  *
  * A plan targets one equipment item or one whole category; the target of an existing plan is fixed.
  * Mileage fields only appear for the chassis of a vehicle. Pass `presetItem` to plan an entretien for a
- * given item (equipment page).
+ * given item (equipment page). The members ticked as responsible get every work order the plan opens.
  */
 const props = withDefaults(
     defineProps<{
@@ -59,6 +60,8 @@ const props = withDefaults(
         items?: TargetItem[];
         categories?: NamedOption[];
         presetItem?: TargetItem | null;
+        /** Members who can be made responsible for the plan. */
+        members?: UserReference[];
         triggerLabel?: string;
         size?: 'default' | 'sm';
         variant?: 'default' | 'outline' | 'ghost';
@@ -71,6 +74,7 @@ const props = withDefaults(
         items: () => [],
         categories: () => [],
         presetItem: null,
+        members: () => [],
         triggerLabel: undefined,
         size: 'default',
         variant: 'default',
@@ -98,8 +102,7 @@ function initialState() {
         equipment_item_id:
             plan?.equipment_item_id ?? props.presetItem?.id ?? '',
         equipment_category_id: (plan?.equipment_category_id ?? '') as
-            | number
-            | '',
+            number | '',
         name: plan?.name ?? '',
         interval_months: (plan?.interval_months ?? '') as number | '',
         interval_km: (plan?.interval_km ?? '') as number | '',
@@ -108,6 +111,10 @@ function initialState() {
         next_due_km: (plan?.next_due_km ?? '') as number | '',
         notes: plan?.notes ?? '',
         is_active: plan?.is_active ?? true,
+        // Responsible people who can no longer be assigned (disabled, access revoked) have no checkbox: leave them out.
+        assignee_ids: (plan?.assignees ?? [])
+            .map((user) => user.id)
+            .filter((id) => props.members.some((member) => member.id === id)),
     };
 }
 
@@ -179,6 +186,14 @@ const errors = computed(
     () => form.errors as Record<string, string | undefined>,
 );
 
+const assigneesError = computed(
+    () =>
+        errors.value.assignee_ids ??
+        Object.entries(errors.value).find(([key]) =>
+            key.startsWith('assignee_ids.'),
+        )?.[1],
+);
+
 function submit(): void {
     form.transform((data) => ({
         ...(isEditing.value
@@ -199,6 +214,7 @@ function submit(): void {
         next_due_km: hasMileage.value ? data.next_due_km : null,
         notes: data.notes,
         is_active: data.is_active,
+        assignee_ids: data.assignee_ids,
     })).submit(
         props.plan
             ? MaintenancePlanController.update(props.plan.id)
@@ -445,6 +461,34 @@ function submit(): void {
                         placeholder="Procédure, prestataire habituel, pièces à prévoir…"
                     ></textarea>
                     <InputError :message="errors.notes" />
+                </div>
+
+                <div v-if="members.length" class="grid gap-2">
+                    <fieldset
+                        class="grid max-h-48 gap-1 overflow-y-auto rounded-lg border p-2 sm:grid-cols-2"
+                    >
+                        <legend class="px-1 text-sm font-medium">
+                            Responsables (facultatif)
+                        </legend>
+                        <label
+                            v-for="member in members"
+                            :key="member.id"
+                            class="hover:bg-muted/60 flex min-h-11 items-center gap-3 rounded-md px-2 text-sm"
+                        >
+                            <input
+                                v-model="form.assignee_ids"
+                                type="checkbox"
+                                :value="member.id"
+                                class="accent-kizai-jade size-4"
+                            />
+                            {{ member.name }}
+                        </label>
+                    </fieldset>
+                    <p class="text-muted-foreground text-xs">
+                        Les ordres de travail ouverts par ce plan leur sont
+                        assignés et ils sont prévenus à l’échéance.
+                    </p>
+                    <InputError :message="assigneesError" />
                 </div>
 
                 <label

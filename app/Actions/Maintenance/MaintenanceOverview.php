@@ -95,6 +95,7 @@ class MaintenanceOverview
             ->with([
                 'equipmentItem' => fn ($query) => $query->select(self::EQUIPMENT_COLUMNS)->with('vehicle:id,equipment_item_id,odometer_km'),
                 'category:id,name',
+                'assignees:id,name',
             ])
             ->get()
             ->each(fn (MaintenancePlan $plan): MaintenancePlan => $plan->setRelation('station', $station))
@@ -238,20 +239,20 @@ class MaintenanceOverview
             'cost_cents' => null,
             'expected_back_on' => null,
             'plan' => $plan->only(['id', 'name']),
-            'assignees' => [],
+            'assignees' => self::assignees($plan),
             'equipment_item' => $plan->equipmentItem === null ? null : $this->equipmentRow($plan->equipmentItem),
             'category' => $plan->category?->only(['id', 'name']),
         ];
     }
 
     /**
-     * The members responsible for a work order, by name.
+     * The members responsible for a work order or for a plan, by name.
      *
      * @return list<AssigneeReference>
      */
-    public static function assignees(EquipmentIssue $issue): array
+    public static function assignees(EquipmentIssue|MaintenancePlan $assignable): array
     {
-        return array_values($issue->assignees
+        return array_values($assignable->assignees
             ->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])
             ->all());
     }

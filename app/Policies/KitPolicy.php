@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\Kit;
 use App\Models\User;
 
@@ -34,7 +35,7 @@ class KitPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::MANAGE) && $station !== null && $user->managesStation($station);
+        return $user->can(self::MANAGE) && $station !== null && $user->canInStation($station, StationCapability::ManageCatalog);
     }
 
     /**
@@ -45,7 +46,7 @@ class KitPolicy
         return $this->view($user, $kit)
             && $kit->archived_at === null
             && $user->can(self::MANAGE)
-            && $user->managesStation($kit->station);
+            && $user->canInStation($kit->station, StationCapability::ManageCatalog);
     }
 
     /**
@@ -56,6 +57,6 @@ class KitPolicy
         return $this->view($user, $kit)
             && $kit->archived_at !== null
             && $user->can(self::MANAGE)
-            && $user->managesStation($kit->station);
+            && $user->canInStation($kit->station, StationCapability::ManageCatalog);
     }
 }

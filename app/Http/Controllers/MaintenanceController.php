@@ -10,6 +10,7 @@ use App\Enums\EquipmentCondition;
 use App\Enums\EquipmentIssueStatus;
 use App\Enums\EquipmentIssueType;
 use App\Enums\EquipmentLifecycleStatus;
+use App\Enums\StationCapability;
 use App\Http\Requests\Operations\IndexMaintenanceRequest;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
@@ -38,7 +39,7 @@ class MaintenanceController extends Controller
         $period = $request->period();
         $history = $this->history($station, $period);
         $canManagePlans = $user->can('create', MaintenancePlan::class);
-        $canManage = $user->can(EquipmentIssuePolicy::MANAGE) && $user->operatesStation($station);
+        $canManage = $user->can(EquipmentIssuePolicy::MANAGE) && $user->canInStation($station, StationCapability::ManageMaintenance);
         $todo = null;
         $todoRows = function () use (&$todo, $overview, $station): array {
             return $todo ??= $overview->todo($station);
@@ -102,8 +103,8 @@ class MaintenanceController extends Controller
                 ->map(fn (EquipmentCondition $condition): array => ['value' => $condition->value, 'label' => $condition->label()])
                 ->values(),
             'canManage' => $canManage,
-            // The members a work order can be assigned to: only for the people who may assign.
-            'members' => fn () => $canManage
+            // The members a work order or a plan can be assigned to: only for the people who may assign.
+            'members' => fn () => $canManage || $canManagePlans
                 ? AssignEquipmentIssue::assignableMembers($station)->map(fn (User $member): array => ['id' => $member->id, 'name' => $member->name])->values()
                 : [],
             'canManagePlans' => $canManagePlans,
@@ -142,6 +143,7 @@ class MaintenanceController extends Controller
             ->with([
                 'equipmentItem' => fn ($query) => $query->select(['id', 'asset_tag', 'name'])->with('vehicle:id,equipment_item_id,odometer_km'),
                 'category:id,name',
+                'assignees:id,name',
             ])
             ->withCount(['issues as open_issues_count' => fn (Builder $query) => $query->where('status', EquipmentIssueStatus::Open)])
             ->orderByDesc('is_active')
@@ -170,6 +172,7 @@ class MaintenanceController extends Controller
                     'odometer_km' => $schedule->odometer($plan),
                     'state' => $plan->is_active ? $schedule->state($plan, $today) : 'inactive',
                     'open_issues_count' => (int) $plan->getAttribute('open_issues_count'),
+                    'assignees' => MaintenanceOverview::assignees($plan),
                 ];
             })
             ->all());

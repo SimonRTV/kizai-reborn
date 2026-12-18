@@ -5,6 +5,7 @@ namespace App\Actions\Checkouts;
 use App\Enums\EquipmentCustodyStatus;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
@@ -61,7 +62,7 @@ class DescribeEquipmentUnavailability
 
     private function name(Reservation $holder, Station $station, User $viewer): string
     {
-        return $viewer->operatesStation($station) || $holder->concerns($viewer)
+        return $viewer->canInStation($station, StationCapability::OperateDesk) || $holder->concerns($viewer)
             ? "la réservation « {$holder->title} »"
             : 'une autre réservation';
     }

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
@@ -34,6 +35,7 @@ use LogicException;
  * @property-read EquipmentItem|null $equipmentItem
  * @property-read EquipmentCategory|null $category
  * @property-read Collection<int, EquipmentIssue> $issues
+ * @property-read Collection<int, User> $assignees
  */
 #[Fillable(['station_id', 'equipment_item_id', 'equipment_category_id', 'name', 'interval_months', 'interval_km', 'lead_days', 'next_due_on', 'next_due_km', 'last_done_on', 'is_active', 'notes'])]
 class MaintenancePlan extends Model
@@ -93,5 +95,19 @@ class MaintenancePlan extends Model
     public function issues(): HasMany
     {
         return $this->hasMany(EquipmentIssue::class);
+    }
+
+    /**
+     * Members responsible for the plan, by name: the work orders it opens are assigned to them.
+     *
+     * @return BelongsToMany<User, $this>
+     */
+    public function assignees(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'maintenance_plan_assignees')
+            ->withPivot('assigned_by_id')
+            ->withTimestamps()
+            ->orderBy('users.name')
+            ->orderBy('users.id');
     }
 }

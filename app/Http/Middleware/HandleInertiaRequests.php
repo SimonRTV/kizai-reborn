@@ -8,6 +8,7 @@ use App\Actions\ApplicationSettings\FrontendAppearanceSettings;
 use App\Actions\ApplicationSettings\GeneralSettings;
 use App\Actions\Navigation\BuildMaterialNavigation;
 use App\Enums\MembershipRole;
+use App\Enums\StationCapability;
 use App\Models\Activity;
 use App\Models\ApplicationSetting;
 use App\Models\Media;
@@ -216,7 +217,7 @@ class HandleInertiaRequests extends Middleware
             'can_auto_approve' => (bool) $membership->getAttribute('can_auto_approve'),
             'can_self_service' => (bool) $membership->getAttribute('can_self_service'),
             'can_manage' => $role->canManageStation(),
-            'can_operate' => $role->canOperateStation(),
+            'can_operate' => $station->allows($role, StationCapability::OperateDesk),
         ];
     }
 }

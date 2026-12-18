@@ -21,6 +21,11 @@ class BuildStationSettingsSections
         $sections = [
             ['key' => 'station', 'title' => 'Station et équipe', 'href' => route('station.edit', absolute: false)],
         ];
+        $station = $user->currentStation;
+
+        if ($station !== null && $user->can('manageRoles', $station)) {
+            $sections[] = ['key' => 'roles', 'title' => 'Rôles', 'href' => route('station.roles.edit', absolute: false)];
+        }
 
         if ($user->can('create', Location::class)) {
             $sections[] = ['key' => 'locations', 'title' => 'Emplacements', 'href' => route('locations.index', absolute: false)];

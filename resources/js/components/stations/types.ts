@@ -30,6 +30,20 @@ export type StationCategory = EquipmentCategory & {
     items_count: number;
 };
 
+export type StationRoleOption = {
+    value: MembershipRole;
+    label: string;
+    configurable: boolean;
+};
+
+export type StationCapabilityOption = {
+    value: string;
+    label: string;
+    description: string;
+    requires: string[];
+    default_roles: MembershipRole[];
+};
+
 export type StationSettingsSection = {
     key: string;
     title: string;

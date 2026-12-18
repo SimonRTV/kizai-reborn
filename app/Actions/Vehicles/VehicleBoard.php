@@ -7,6 +7,7 @@ use App\Enums\EquipmentCustodyStatus;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\Kit;
 use App\Models\MaintenancePlan;
 use App\Models\Production;
@@ -51,7 +52,7 @@ class VehicleBoard
             return [];
         }
 
-        $canManage = $viewer->operatesStation($station);
+        $canManage = $viewer->canInStation($station, StationCapability::OperateDesk);
         $vehicles->loadMissing(['kit.equipmentItems', 'kit.vehicle:id,kit_id,equipment_item_id,plate']);
         $leftOutByKit = $this->loadouts->blockedNowByKit($station, $vehicles->pluck('kit')->filter(fn (?Kit $kit): bool => $kit !== null && $kit->archived_at === null));
         $chassisIds = $vehicles->pluck('equipment_item_id')->all();

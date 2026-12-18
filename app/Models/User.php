@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\MembershipRole;
+use App\Enums\StationCapability;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -184,7 +185,7 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
-     * Managers run the station: approvals, catalogue, finances, members and settings.
+     * Managers run the station: members, settings and what the other roles may do.
      */
     public function managesStation(Station $station): bool
     {
@@ -192,28 +193,30 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
-     * Managers and technicians run the equipment desk: handoffs, returns, maintenance and audits.
+     * Whether the user's role in the station holds the capability (see Station::allows).
      */
-    public function operatesStation(Station $station): bool
+    public function canInStation(Station $station, StationCapability $capability): bool
     {
-        return $this->membershipRoleFor($station)?->canOperateStation() ?? false;
+        $role = $this->membershipRoleFor($station);
+
+        return $role !== null && $station->allows($role, $capability);
     }
 
     /**
-     * Managers always approve their own requests; technicians and members need the per-member flag.
+     * Roles that manage reservations always approve their own requests; the others need the per-member flag.
      */
     public function canAutoApproveFor(Station $station): bool
     {
-        return $this->managesStation($station)
+        return $this->canInStation($station, StationCapability::ManageReservations)
             || (bool) $this->membershipFor($station)?->getAttribute('can_auto_approve');
     }
 
     /**
-     * Managers and technicians always collect and return equipment themselves; members need the per-member flag.
+     * Roles that run the equipment desk always collect and return equipment themselves; the others need the per-member flag.
      */
     public function canSelfServiceFor(Station $station): bool
     {
-        return $this->operatesStation($station)
+        return $this->canInStation($station, StationCapability::OperateDesk)
             || (bool) $this->membershipFor($station)?->getAttribute('can_self_service');
     }
 

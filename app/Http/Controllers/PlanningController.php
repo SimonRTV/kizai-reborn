@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Reservations\BuildPlanningTimeline;
+use App\Enums\StationCapability;
 use App\Http\Requests\Reservations\IndexPlanningRequest;
 use App\Models\Reservation;
 use App\Models\User;
@@ -31,7 +32,7 @@ class PlanningController extends Controller
             'groups' => $groups,
             'categories' => $station->equipmentCategories()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'locations' => $station->locations()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'canManage' => $user->operatesStation($station),
+            'canManage' => $user->canInStation($station, StationCapability::OperateDesk),
             'canCreate' => $user->can('create', Reservation::class),
         ]);
     }

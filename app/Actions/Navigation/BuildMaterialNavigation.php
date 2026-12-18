@@ -3,6 +3,7 @@
 namespace App\Actions\Navigation;
 
 use App\Enums\EquipmentIssueStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\InventoryAudit;
@@ -65,7 +66,7 @@ class BuildMaterialNavigation
         $abilities ??= $this->abilities($user);
         $station = $user->currentStation;
         $operatesStation = $station instanceof Station
-            && $user->rememberingStationMemberships(fn (): bool => $user->operatesStation($station));
+            && $user->rememberingStationMemberships(fn (): bool => $user->canInStation($station, StationCapability::OperateDesk));
 
         $definitions = [
             ['key' => 'checkout', 'ability' => 'checkout', 'title' => 'Scanner / sortir', 'route' => 'checkouts.create', 'parameters' => [], 'icon' => 'qr-code'],

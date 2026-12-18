@@ -9,6 +9,7 @@ use App\Actions\Reservations\IndivisibleKitMembership;
 use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Http\Requests\Checkouts\CheckoutLookupRequest;
 use App\Http\Requests\Checkouts\StoreQrCheckoutRequest;
 use App\Models\EquipmentItem;
@@ -44,7 +45,7 @@ class CheckoutController extends Controller
         $user = $request->user();
         $endsAt = $this->endsAt($request, $station);
         $cart = $checkoutCart->snapshot($station, $checkoutCart->contents($request), $endsAt->clone()->utc());
-        $canManage = $user->managesStation($station);
+        $canManage = $user->canInStation($station, StationCapability::ManageReservations);
         $productions = Gate::allows('viewAny', Production::class) ? $selectableProductions->options($station) : [];
         $submittedProduction = $request->old('production_id', $request->query('production'));
         $productionId = in_array($submittedProduction, array_column($productions, 'id'), true) ? $submittedProduction : null;
@@ -87,7 +88,7 @@ class CheckoutController extends Controller
         $pickups = $station->reservations()
             ->awaitingHandover()
             ->where('ends_at', '>', now())
-            ->when(! $user->operatesStation($station), fn (Builder $query) => $query->concerning($user))
+            ->when(! $user->canInStation($station, StationCapability::OperateDesk), fn (Builder $query) => $query->concerning($user))
             ->when($productionId !== null, fn (Builder $query) => $query->where('production_id', $productionId))
             ->with('responsibleUser:id,name')
             ->when($canViewProductions, fn (Builder $query) => $query->with('production:id,name'))

@@ -6,6 +6,7 @@ use App\Enums\EquipmentCustodyStatus;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\Production;
 use App\Models\Reservation;
@@ -36,7 +37,7 @@ class ProductionManifest
      */
     public function seesWholeProduction(Production $production, User $user): bool
     {
-        return $user->managesStation($production->station)
+        return $user->canInStation($production->station, StationCapability::ManageProductions)
             || $production->isFollowedBy($user);
     }
 

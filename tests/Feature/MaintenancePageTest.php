@@ -623,7 +623,8 @@ class MaintenancePageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('canManage', false)
-                ->where('members', [])
+                // Still offered: a plan can be given responsible people.
+                ->where('members', fn (mixed $members): bool => collect($members)->contains('id', $this->manager->id))
                 ->where('canManagePlans', true)
                 ->etc());
 

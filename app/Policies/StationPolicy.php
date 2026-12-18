@@ -19,7 +19,7 @@ class StationPolicy
     /** @var array<string, string> */
     public const PERMISSION_DESCRIPTIONS = [
         self::CREATE => 'Créer un nouvel espace de station.',
-        self::MANAGE => 'Administrer les paramètres, membres et invitations d’une station.',
+        self::MANAGE => 'Administrer les paramètres, membres, invitations et droits des rôles d’une station.',
         self::ADMINISTER => 'Superviser toutes les stations (nommer un responsable, archiver, réactiver) et créer une station supplémentaire sans en gérer une (réservé à l’administration).',
     ];
 
@@ -80,6 +80,14 @@ class StationPolicy
     }
 
     public function update(User $user, Station $station): bool
+    {
+        return $user->can(self::MANAGE) && $user->managesStation($station);
+    }
+
+    /**
+     * Managers decide what the technicians and members of their station may do.
+     */
+    public function manageRoles(User $user, Station $station): bool
     {
         return $user->can(self::MANAGE) && $user->managesStation($station);
     }

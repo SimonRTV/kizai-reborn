@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\StationCapability;
 use App\Models\LedgerEntry;
 use App\Models\User;
 
@@ -30,7 +31,7 @@ class LedgerEntryPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::VIEW) && $station !== null && $user->managesStation($station);
+        return $user->can(self::VIEW) && $station !== null && $user->canInStation($station, StationCapability::ViewLedger);
     }
 
     public function view(User $user, LedgerEntry $entry): bool
@@ -51,6 +52,6 @@ class LedgerEntryPolicy
     private function managesEntryStation(User $user, LedgerEntry $entry): bool
     {
         return $user->current_station_id === $entry->station_id
-            && $user->managesStation($entry->station);
+            && $user->canInStation($entry->station, StationCapability::ViewLedger);
     }
 }

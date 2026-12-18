@@ -16,6 +16,7 @@ use Illuminate\Notifications\DatabaseNotification;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Concerns\InteractsWithStations;
 use Tests\TestCase;
 
@@ -402,5 +403,85 @@ class MaintenancePlanTest extends TestCase
 
         $this->assertSame(1, MaintenancePlan::query()->count());
         $this->assertSame('Révision', $plan->fresh()->name);
+    }
+
+    public function test_the_responsible_people_of_a_plan_get_the_work_orders_it_opens(): void
+    {
+        $responsible = $this->createStationMember($this->station, userAttributes: ['name' => 'Alix Morel']);
+        $equipment = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'CAM-1']);
+
+        $this->actingAs($this->manager)
+            ->post(route('maintenance-plans.store'), [
+                'equipment_item_id' => $equipment->id,
+                'name' => 'Étalonnage',
+                'interval_months' => 12,
+                'next_due_on' => '2026-08-15',
+                'assignee_ids' => [$responsible->id],
+            ])
+            ->assertSessionHasNoErrors();
+
+        $plan = MaintenancePlan::query()->sole();
+        $issue = EquipmentIssue::query()->sole();
+        $notification = $responsible->notifications()->sole();
+
+        $this->assertSame([$responsible->id], $plan->assignees->modelKeys());
+        $this->assertSame($this->manager->id, (int) $plan->assignees->sole()->getRelation('pivot')->getAttribute('assigned_by_id'));
+        $this->assertSame([$responsible->id], $issue->assignees->modelKeys());
+        $this->assertSame('[Studio Nord] « Étalonnage » est à prévoir pour 1 matériel. Échéance : 15.08.2026. Vous en êtes responsable.', $notification->data['body']);
+        $this->assertSame('/issues?assigned=me', $notification->data['action_path']);
+
+        $this->actingAs($this->manager)
+            ->get(route('maintenance.index', ['tab' => 'plans']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('plans.0.assignees', [['id' => $responsible->id, 'name' => 'Alix Morel']])
+                ->etc());
+    }
+
+    public function test_only_assignable_members_of_the_station_can_be_responsible_for_a_plan(): void
+    {
+        $outsider = $this->createStationMember($this->createStation());
+        $disabled = $this->createStationMember($this->station, userAttributes: ['disabled_at' => now()]);
+        $equipment = EquipmentItem::factory()->for($this->station)->create();
+
+        foreach ([$outsider, $disabled] as $user) {
+            $this->actingAs($this->manager)
+                ->post(route('maintenance-plans.store'), [
+                    'equipment_item_id' => $equipment->id,
+                    'name' => 'Étalonnage',
+                    'interval_months' => 12,
+                    'assignee_ids' => [$user->id],
+                ])
+                ->assertSessionHasErrors(['assignee_ids.0' => 'Seuls les membres actifs de la station autorisés à consulter les incidents peuvent être responsables.']);
+        }
+
+        $this->assertTrue(MaintenancePlan::query()->doesntExist());
+    }
+
+    public function test_editing_a_plan_replaces_its_responsible_people_and_leaving_them_out_keeps_them(): void
+    {
+        $first = $this->createStationMember($this->station);
+        $second = $this->createStationMember($this->station);
+        $plan = MaintenancePlan::factory()->for($this->station)->create(['name' => 'Révision']);
+        $plan->assignees()->attach($first);
+        $payload = ['name' => 'Révision', 'interval_months' => 12, 'next_due_on' => '2027-02-10'];
+
+        $this->actingAs($this->manager)
+            ->patch(route('maintenance-plans.update', $plan), [...$payload, 'is_active' => false])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame([$first->id], $plan->assignees()->pluck('users.id')->all());
+
+        $this->actingAs($this->manager)
+            ->patch(route('maintenance-plans.update', $plan), [...$payload, 'assignee_ids' => [$second->id]])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame([$second->id], $plan->assignees()->pluck('users.id')->all());
+
+        $this->actingAs($this->manager)
+            ->patch(route('maintenance-plans.update', $plan), [...$payload, 'assignee_ids' => []])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame([], $plan->assignees()->pluck('users.id')->all());
     }
 }

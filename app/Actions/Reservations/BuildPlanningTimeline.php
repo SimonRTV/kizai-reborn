@@ -8,9 +8,11 @@ use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\ProductionStatus;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\Kit;
+use App\Models\MaintenancePlan;
 use App\Models\Production;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
@@ -33,7 +35,8 @@ use Illuminate\Support\Collection;
  * when it was picked up when that happened early. Only issued lines make a bar « en retard »: a reported return
  * waiting for inspection still blocks the equipment until now but is back at the station (same rule as the
  * dashboard). Maintenance bars show equipment in maintenance (until the expected return of its open issues,
- * open-ended without one or once that return has passed) and scheduled preventive work.
+ * open-ended without one or once that return has passed) and scheduled preventive work: the open work orders
+ * and, before a plan opens them, the next due date of every active plan.
  *
  * Members who are neither the requester nor the responsible person of a reservation, who do not work on its
  * production and who do not manage the station, only see « Réservé » (same rule as ReservationPolicy::view).
@@ -41,6 +44,9 @@ use Illuminate\Support\Collection;
  * The window is a whole number of station days; it is converted to UTC for the queries and bars are positioned
  * with day offsets measured on the station's wall clock, so a day stays one column across DST changes.
  * The number of queries does not depend on the number of rows or bars.
+ *
+ * The `maintenance` filter keeps the maintenance bars only, on the resources that have such a bar in the window;
+ * productions hold no equipment and list nothing then.
  *
  * @phpstan-type PlanningRow array{id: string, type: 'equipment'|'kit'|'vehicle'|'production', label: string, code: string|null, sublabel: string|null, group: string|null, href: string|null, band: array{offset_start: float, offset_end: float}|null}
  * @phpstan-type PlanningBar array{id: string, row_id: string, reservation_id: string|null, title: string, status: string, starts_at: string, ends_at: string, booked_ends_at: string|null, kind: 'reservation'|'maintenance'|'overdue', can_view_details: bool, responsible: string|null, production: array{id: string, code: string|null, name: string}|null, vehicle: array{id: string, plate: string}|null, items_count: int, open_ended: bool, offset_start: float, offset_end: float, clipped_start: bool, clipped_end: bool}
@@ -79,7 +85,7 @@ class BuildPlanningTimeline
     }
 
     /**
-     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int}  $filters
+     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int, maintenance?: bool}  $filters
      * @return array{window: array{from: string, to: string, days: int, starts_at: string, ends_at: string, current_from: string, today: string}, columns: list<array{date: string, is_today: bool, is_weekend: bool}>, rows: LengthAwarePaginator<int, PlanningRow>, bars: list<PlanningBar>}
      */
     public function handle(Station $station, User $viewer, array $filters): array
@@ -101,16 +107,19 @@ class BuildPlanningTimeline
 
         $groups = $this->groupsFor($viewer);
         $group = in_array($filters['group'], $groups, true) ? $filters['group'] : null;
+        $maintenanceOnly = $filters['maintenance'] ?? false;
+        $group = $maintenanceOnly && $group === self::GROUP_PRODUCTION ? null : $group;
+        $only = $maintenanceOnly && $group !== null ? $this->maintenanceEquipmentIds($station, $window) : null;
         [$paginator, $resources] = match ($group) {
-            self::GROUP_CATEGORY => $this->equipmentRows($station, $viewer, $filters),
-            self::GROUP_KIT => $this->kitRows($station, $viewer, $filters),
-            self::GROUP_VEHICLE => $this->vehicleRows($station, $viewer, $filters),
+            self::GROUP_CATEGORY => $this->equipmentRows($station, $viewer, $filters, $only),
+            self::GROUP_KIT => $this->kitRows($station, $viewer, $filters, $only),
+            self::GROUP_VEHICLE => $this->vehicleRows($station, $viewer, $filters, $only),
             self::GROUP_PRODUCTION => $this->productionRows($station, $viewer, $filters, $window),
             default => [new LengthAwarePaginator([], 0, self::ROWS_PER_PAGE, 1), []],
         };
 
         $bars = [
-            ...$this->reservationBars($station, $viewer, $resources, $window),
+            ...($maintenanceOnly ? [] : $this->reservationBars($station, $viewer, $resources, $window)),
             ...$this->maintenanceBars($station, $resources, $window),
         ];
         $rowOrder = array_flip(array_map(fn (PlanningResource $resource): string => $resource->row['id'], $resources));
@@ -146,10 +155,11 @@ class BuildPlanningTimeline
     /**
      * Equipment that can be booked (in service or in maintenance), sorted by category then name.
      *
-     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int}  $filters
+     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int, maintenance?: bool}  $filters
+     * @param  list<string>|null  $only  ids of the only equipment to list (maintenance filter)
      * @return array{LengthAwarePaginator<int, PlanningRow>, list<PlanningResource>}
      */
-    private function equipmentRows(Station $station, User $viewer, array $filters): array
+    private function equipmentRows(Station $station, User $viewer, array $filters, ?array $only = null): array
     {
         $search = $this->likePattern($filters['search']);
         $paginator = $station->equipmentItems()
@@ -157,6 +167,7 @@ class BuildPlanningTimeline
             ->whereIn('equipment_items.lifecycle_status', [EquipmentLifecycleStatus::Active, EquipmentLifecycleStatus::Maintenance])
             ->when($filters['category'] !== null, fn (Builder $query) => $query->where('equipment_items.equipment_category_id', $filters['category']))
             ->when($filters['location'] !== null, fn (Builder $query) => $query->where('equipment_items.current_location_id', $filters['location']))
+            ->when($only !== null, fn (Builder $query) => $query->whereIn('equipment_items.id', $only))
             ->when($search !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereRaw("equipment_items.asset_tag like ? escape '!'", [$search])
                 ->orWhereRaw("equipment_items.name like ? escape '!'", [$search])
@@ -202,10 +213,11 @@ class BuildPlanningTimeline
     /**
      * Kits in service, vans' fitted loadouts excepted (they are planned as vans).
      *
-     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int}  $filters
+     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int, maintenance?: bool}  $filters
+     * @param  list<string>|null  $only  ids of the only equipment that keeps a resource listed (maintenance filter)
      * @return array{LengthAwarePaginator<int, PlanningRow>, list<PlanningResource>}
      */
-    private function kitRows(Station $station, User $viewer, array $filters): array
+    private function kitRows(Station $station, User $viewer, array $filters, ?array $only = null): array
     {
         $search = $this->likePattern($filters['search']);
         $paginator = $station->kits()
@@ -213,6 +225,7 @@ class BuildPlanningTimeline
             ->whereDoesntHave('vehicle')
             ->when($filters['category'] !== null, fn (Builder $query) => $query->whereHas('equipmentItems', fn (Builder $query) => $query->where('equipment_category_id', $filters['category'])))
             ->when($filters['location'] !== null, fn (Builder $query) => $query->where('home_location_id', $filters['location']))
+            ->when($only !== null, fn (Builder $query) => $query->whereHas('equipmentItems', fn (Builder $query) => $query->whereIn('equipment_items.id', $only)))
             ->when($search !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereRaw("kits.asset_tag like ? escape '!'", [$search])
                 ->orWhereRaw("kits.name like ? escape '!'", [$search])))
@@ -255,16 +268,20 @@ class BuildPlanningTimeline
      * Vans in service with their chassis and fitted loadout. The location filter follows where the chassis is
      * parked (the van's own cargo-space location only holds what travels in it).
      *
-     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int}  $filters
+     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int, maintenance?: bool}  $filters
+     * @param  list<string>|null  $only  ids of the only equipment that keeps a resource listed (maintenance filter)
      * @return array{LengthAwarePaginator<int, PlanningRow>, list<PlanningResource>}
      */
-    private function vehicleRows(Station $station, User $viewer, array $filters): array
+    private function vehicleRows(Station $station, User $viewer, array $filters, ?array $only = null): array
     {
         $search = $this->likePattern($filters['search']);
         $equipmentColumns = fn ($query) => $query->select(['equipment_items.id', 'equipment_items.asset_tag', 'equipment_items.name', 'equipment_items.lifecycle_status']);
         $paginator = $station->vehicles()
             ->whereNull('archived_at')
             ->when($filters['location'] !== null, fn (Builder $query) => $query->whereHas('equipmentItem', fn (Builder $query) => $query->where('current_location_id', $filters['location'])))
+            ->when($only !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query
+                ->whereIn('vehicles.equipment_item_id', $only)
+                ->orWhereHas('kit.equipmentItems', fn (Builder $query) => $query->whereIn('equipment_items.id', $only))))
             ->when($search !== null, fn (Builder $query) => $query->where(fn (Builder $query) => $query
                 ->whereRaw("vehicles.plate like ? escape '!'", [$search])
                 ->orWhereHas('equipmentItem', fn (Builder $query) => $query
@@ -311,7 +328,7 @@ class BuildPlanningTimeline
      * plus those whose equipment is still out (issued or reported back) with its bar drawn in the window, such
      * as a past production with an overdue reservation.
      *
-     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int}  $filters
+     * @param  array{from: string, days: int, group: string, category: int|null, location: int|null, search: string|null, page: int, maintenance?: bool}  $filters
      * @return array{LengthAwarePaginator<int, PlanningRow>, list<PlanningResource>}
      */
     private function productionRows(Station $station, User $viewer, array $filters, PlanningWindow $window): array
@@ -416,7 +433,7 @@ class BuildPlanningTimeline
 
         $equipmentIds = array_keys($rowsByEquipment);
         $byProduction = $productionRows !== [];
-        $viewerManages = $viewer->operatesStation($station);
+        $viewerManages = $viewer->canInStation($station, StationCapability::OperateDesk);
         $followedProductions = $viewerManages ? [] : $this->followedProductionIds($station, $viewer);
         $showProductions = $viewer->can('viewAny', Production::class);
         $showVehicles = $viewer->can('viewAny', Vehicle::class);
@@ -546,7 +563,10 @@ class BuildPlanningTimeline
     /**
      * Equipment in maintenance (until the latest expected return of its open issues, or until now while it is
      * still out on that day; open-ended without one or once that day has passed, as the equipment is still not
-     * back) and preventive work scheduled on a day. No issue detail is exposed: any member may read the planning.
+     * back) and preventive work scheduled on a day: an open work order, or the next due date of an active plan
+     * (of the item or of its category) that has no open work order for the item yet, however far away it is,
+     * followed by the forecast of its later occurrences when it repeats by months.
+     * No issue or plan detail is exposed: any member may read the planning.
      *
      * @param  list<PlanningResource>  $resources
      * @return list<PlanningBar>
@@ -569,13 +589,70 @@ class BuildPlanningTimeline
             return [];
         }
 
+        $bars = [];
+
+        foreach ($this->maintenancePeriods($station, $equipment, $window) as $itemId => $periods) {
+            $item = $equipment[$itemId];
+
+            foreach ($periods as $period) {
+                $position = $window->position($period['starts_at'], $period['ends_at']);
+
+                foreach ($resourcesByEquipment[$item->id] as $resource) {
+                    $bars[] = [
+                        'id' => "{$period['key']}:{$resource->row['id']}",
+                        'row_id' => $resource->row['id'],
+                        'reservation_id' => null,
+                        'title' => ($resource->prefixMaintenance ? "{$item->asset_tag} · {$period['title']}" : $period['title'])
+                            .($resource->chassisId !== null && $item->id !== $resource->chassisId && $period['status'] === 'maintenance' ? ' — le véhicule part sans' : ''),
+                        'status' => $period['status'],
+                        'starts_at' => $period['starts_at']->toIso8601ZuluString(),
+                        'ends_at' => $period['ends_at']->toIso8601ZuluString(),
+                        'booked_ends_at' => null,
+                        'kind' => 'maintenance',
+                        'can_view_details' => false,
+                        'responsible' => null,
+                        'production' => null,
+                        'vehicle' => null,
+                        'items_count' => 1,
+                        'open_ended' => $period['open_ended'],
+                        ...$position,
+                        'clipped_end' => $period['open_ended'] || $position['clipped_end'],
+                    ];
+                }
+            }
+        }
+
+        return $bars;
+    }
+
+    /**
+     * The maintenance periods of the given equipment that touch the window, by equipment id (equipment without
+     * any is left out).
+     *
+     * @param  array<string, EquipmentItem>  $equipment  keyed by id, with at least id and lifecycle_status
+     * @return array<string, list<array{key: string, status: string, title: string, starts_at: CarbonImmutable, ends_at: CarbonImmutable, open_ended: bool}>>
+     */
+    private function maintenancePeriods(Station $station, array $equipment, PlanningWindow $window): array
+    {
+        if ($equipment === []) {
+            return [];
+        }
+
         $issues = EquipmentIssue::query()
             ->where('station_id', $station->id)
             ->whereIn('equipment_item_id', array_keys($equipment))
             ->where('status', EquipmentIssueStatus::Open)
-            ->get(['id', 'equipment_item_id', 'type', 'opened_at', 'expected_back_on', 'scheduled_for'])
+            ->get(['id', 'equipment_item_id', 'maintenance_plan_id', 'type', 'opened_at', 'expected_back_on', 'scheduled_for'])
             ->groupBy('equipment_item_id');
-        $bars = [];
+        $plans = MaintenancePlan::query()
+            ->where('station_id', $station->id)
+            ->where('is_active', true)
+            ->whereNotNull('next_due_on')
+            ->get(['id', 'equipment_item_id', 'equipment_category_id', 'interval_months', 'next_due_on']);
+        $categoryIds = $plans->whereNotNull('equipment_category_id')->isEmpty()
+            ? []
+            : EquipmentItem::query()->whereKey(array_keys($equipment))->pluck('equipment_category_id', 'id')->all();
+        $periodsByEquipment = [];
 
         foreach ($equipment as $item) {
             /** @var EloquentCollection<int, EquipmentIssue> $openIssues */
@@ -619,41 +696,101 @@ class BuildPlanningTimeline
                         'open_ended' => false,
                     ];
                 }
+
+                $openPlanIds = $openIssues
+                    ->where('type', EquipmentIssueType::Preventive)
+                    ->pluck('maintenance_plan_id')
+                    ->filter()
+                    ->all();
+
+                foreach ($plans as $plan) {
+                    $concernsItem = $plan->equipment_item_id === null
+                        ? $plan->equipment_category_id === ($categoryIds[$item->id] ?? null)
+                        : $plan->equipment_item_id === $item->id;
+
+                    if (! $concernsItem || $plan->next_due_on === null) {
+                        continue;
+                    }
+
+                    foreach ($this->planOccurrences($plan, $window) as $occurrence => $day) {
+                        // The open work order of the plan already stands for its next due date.
+                        if ($occurrence === 0 && in_array($plan->id, $openPlanIds, true)) {
+                            continue;
+                        }
+
+                        $periods[] = [
+                            'key' => "plan:{$plan->id}:{$item->id}:{$occurrence}",
+                            'status' => 'preventive',
+                            'title' => $occurrence === 0 ? 'Entretien préventif prévu' : 'Entretien préventif prévu (prévisionnel)',
+                            'starts_at' => $window->localDay($day->toDateString()),
+                            'ends_at' => $window->localDay($day->addDay()->toDateString()),
+                            'open_ended' => false,
+                        ];
+                    }
+                }
             }
 
-            foreach ($periods as $period) {
-                if ($period['starts_at'] >= $window->endsAt || $period['ends_at'] <= $window->startsAt) {
-                    continue;
-                }
+            $periods = array_values(array_filter(
+                $periods,
+                fn (array $period): bool => $period['starts_at'] < $window->endsAt && $period['ends_at'] > $window->startsAt,
+            ));
 
-                $position = $window->position($period['starts_at'], $period['ends_at']);
-
-                foreach ($resourcesByEquipment[$item->id] as $resource) {
-                    $bars[] = [
-                        'id' => "{$period['key']}:{$resource->row['id']}",
-                        'row_id' => $resource->row['id'],
-                        'reservation_id' => null,
-                        'title' => ($resource->prefixMaintenance ? "{$item->asset_tag} · {$period['title']}" : $period['title'])
-                            .($resource->chassisId !== null && $item->id !== $resource->chassisId && $period['status'] === 'maintenance' ? ' — le véhicule part sans' : ''),
-                        'status' => $period['status'],
-                        'starts_at' => $period['starts_at']->toIso8601ZuluString(),
-                        'ends_at' => $period['ends_at']->toIso8601ZuluString(),
-                        'booked_ends_at' => null,
-                        'kind' => 'maintenance',
-                        'can_view_details' => false,
-                        'responsible' => null,
-                        'production' => null,
-                        'vehicle' => null,
-                        'items_count' => 1,
-                        'open_ended' => $period['open_ended'],
-                        ...$position,
-                        'clipped_end' => $period['open_ended'] || $position['clipped_end'],
-                    ];
-                }
+            if ($periods !== []) {
+                $periodsByEquipment[$item->id] = $periods;
             }
         }
 
-        return $bars;
+        return $periodsByEquipment;
+    }
+
+    /**
+     * Ids of the equipment of the station with a maintenance bar in the window: the rows of the maintenance
+     * filter. Worked out from the same periods as the bars, so a listed row always has something to show.
+     *
+     * @return list<string>
+     */
+    private function maintenanceEquipmentIds(Station $station, PlanningWindow $window): array
+    {
+        $equipment = $station->equipmentItems()
+            ->whereIn('lifecycle_status', [EquipmentLifecycleStatus::Active, EquipmentLifecycleStatus::Maintenance])
+            ->get(['id', 'lifecycle_status'])
+            ->keyBy('id')
+            ->all();
+
+        return array_map('strval', array_keys($this->maintenancePeriods($station, $equipment, $window)));
+    }
+
+    /**
+     * The due days of a plan that can fall in the window: its next due date (occurrence 0, whenever it is) and,
+     * for a plan repeating by months, the following ones as if each were done on its due day. Those are a
+     * forecast: the real date restarts from the day the work is done (RollMaintenancePlanForward).
+     *
+     * @return array<int, CarbonImmutable> keyed by occurrence number
+     */
+    private function planOccurrences(MaintenancePlan $plan, PlanningWindow $window): array
+    {
+        $nextDueOn = CarbonImmutable::parse($plan->next_due_on?->toDateString());
+        $lastDay = $window->endsAt->setTimezone($window->timezone)->toDateString();
+        $firstDay = $window->startsAt->setTimezone($window->timezone)->toDateString();
+        $occurrences = [0 => $nextDueOn];
+
+        if ($plan->interval_months === null) {
+            return $occurrences;
+        }
+
+        for ($occurrence = 1; $occurrence <= 1200; $occurrence++) {
+            $day = $nextDueOn->addMonthsNoOverflow($occurrence * $plan->interval_months);
+
+            if ($day->toDateString() > $lastDay) {
+                break;
+            }
+
+            if ($day->toDateString() >= $firstDay) {
+                $occurrences[$occurrence] = $day;
+            }
+        }
+
+        return $occurrences;
     }
 
     /**

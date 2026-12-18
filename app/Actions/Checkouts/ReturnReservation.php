@@ -12,6 +12,7 @@ use App\Enums\EquipmentCustodyStatus;
 use App\Enums\LedgerEventType;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\Reservation;
 use App\Models\User;
@@ -52,7 +53,7 @@ class ReturnReservation
             $reservation->load(['station', 'items.equipmentItem']);
             $inputById = collect($data['items'])->keyBy(fn (array $item) => (int) $item['reservation_item_id']);
             $this->wholeKits->handle($reservation, $inputById->keys()->all(), EnsureIndivisibleKitsMoveWhole::RETURN);
-            $isManager = $actor->operatesStation($reservation->station);
+            $isManager = $actor->canInStation($reservation->station, StationCapability::OperateDesk);
             $acceptImmediately = $isManager || ! $reservation->station->self_return_requires_inspection;
             $ledgerItems = [];
 

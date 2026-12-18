@@ -9,6 +9,7 @@ use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\LedgerEventType;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\StationCapability;
 use App\Models\EquipmentItem;
 use App\Models\Reservation;
 use App\Models\ReservationItem;
@@ -177,7 +178,7 @@ class SaveReservation
             };
 
             if ($submit && $actor->can(ReservationPolicy::APPROVE) && $actor->canAutoApproveFor($station)) {
-                $overrideReason = $actor->managesStation($station)
+                $overrideReason = $actor->canInStation($station, StationCapability::ManageReservations)
                     ? ($data['conflict_override_reason'] ?? null)
                     : null;
                 $reasonIsCarriedOver = filled($overrideReason)

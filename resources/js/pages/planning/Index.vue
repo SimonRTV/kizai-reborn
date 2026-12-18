@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { CalendarDays, CalendarPlus, ChartGantt, Search } from '@lucide/vue';
+import {
+    CalendarDays,
+    CalendarPlus,
+    ChartGantt,
+    Search,
+    Wrench,
+    X,
+} from '@lucide/vue';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { index } from '@/actions/App/Http/Controllers/PlanningController';
 import {
@@ -31,6 +38,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Switch } from '@/components/ui/switch';
 import type { NamedOption } from '@/types';
 
 const props = defineProps<{
@@ -68,13 +76,21 @@ const location = ref(
     props.filters.location ? String(props.filters.location) : '',
 );
 const search = ref(props.filters.search ?? '');
+const maintenanceOnly = ref(props.filters.maintenance);
 
 const showsCategoryFilter = computed(() =>
     ['category', 'kit'].includes(group.value),
 );
 const showsLocationFilter = computed(() => group.value !== 'production');
+/** Productions hold no equipment: the maintenance filter does not apply to them. */
+const showsMaintenanceFilter = computed(() => group.value !== 'production');
 const hasFilters = computed(() =>
-    Boolean(category.value || location.value || search.value.trim()),
+    Boolean(
+        category.value ||
+        location.value ||
+        search.value.trim() ||
+        (showsMaintenanceFilter.value && maintenanceOnly.value),
+    ),
 );
 const emptyText = computed(() => {
     if (hasFilters.value) {
@@ -174,6 +190,10 @@ function load(
                     ? location.value
                     : undefined,
             search: search.value.trim() || undefined,
+            maintenance:
+                showsMaintenanceFilter.value && maintenanceOnly.value
+                    ? 1
+                    : undefined,
             ...changes,
         },
         {
@@ -279,20 +299,28 @@ function changeGroup(value: PlanningGroup): void {
 
 /**
  * Page of resources kept when only the period changes: equipment, kit and van rows do not depend on the dates,
- * while the production rows are the productions of the period, so they start again from the first page.
+ * while the production rows are the productions of the period and the rows of the maintenance filter are the
+ * resources with maintenance in the period, so they start again from the first page.
  */
 function keptPage(): number | undefined {
     return retryList.value === null &&
         group.value !== 'production' &&
+        !maintenanceOnly.value &&
         props.rows.current_page > 1
         ? props.rows.current_page
         : undefined;
+}
+
+function setMaintenanceOnly(value: boolean): void {
+    maintenanceOnly.value = value;
+    load();
 }
 
 async function clearFilters(): Promise<void> {
     category.value = '';
     location.value = '';
     search.value = '';
+    maintenanceOnly.value = false;
     // Let the search watcher run first, then drop the debounced load it scheduled: one request is enough.
     await nextTick();
     clearTimeout(searchTimer);
@@ -350,32 +378,49 @@ function createAt(row: PlanningRow, date: string): void {
             </PageHeader>
 
             <section
-                class="bg-card grid gap-4 rounded-xl border p-3 shadow-sm sm:p-4"
+                class="bg-card flex flex-col gap-3 rounded-xl border p-3 shadow-sm"
+                aria-label="Affichage et filtres"
             >
                 <div
-                    v-if="groups.length > 1"
-                    class="bg-muted flex flex-wrap gap-1 rounded-lg p-1"
-                    role="group"
-                    aria-label="Regrouper par"
+                    class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
                 >
-                    <Button
-                        v-for="option in groups"
-                        :key="option"
-                        type="button"
-                        size="sm"
-                        :variant="group === option ? 'outline' : 'ghost'"
-                        class="flex-1"
-                        :aria-pressed="group === option"
-                        @click="changeGroup(option)"
+                    <div
+                        v-if="groups.length > 1"
+                        class="bg-muted flex w-full gap-1 rounded-lg p-1 sm:w-auto"
+                        role="group"
+                        aria-label="Regrouper par"
                     >
-                        {{ groupLabels[option] }}
-                    </Button>
+                        <Button
+                            v-for="option in groups"
+                            :key="option"
+                            type="button"
+                            size="sm"
+                            :variant="group === option ? 'outline' : 'ghost'"
+                            class="flex-1 sm:flex-none"
+                            :aria-pressed="group === option"
+                            @click="changeGroup(option)"
+                        >
+                            {{ groupLabels[option] }}
+                        </Button>
+                    </div>
+                    <label
+                        v-if="showsMaintenanceFilter"
+                        class="flex min-h-9 cursor-pointer items-center gap-2 text-sm font-medium"
+                    >
+                        <Switch
+                            :model-value="maintenanceOnly"
+                            @update:model-value="setMaintenanceOnly"
+                        />
+                        <Wrench
+                            class="text-muted-foreground size-4"
+                            aria-hidden="true"
+                        />
+                        Maintenance uniquement
+                    </label>
                 </div>
 
-                <div
-                    class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-                >
-                    <label class="relative block">
+                <div class="flex flex-wrap items-center gap-2 border-t pt-3">
+                    <label class="relative block min-w-full flex-1 sm:min-w-64">
                         <span class="sr-only">Rechercher une ressource</span>
                         <Search
                             class="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
@@ -394,45 +439,48 @@ function createAt(row: PlanningRow, date: string): void {
                             "
                         />
                     </label>
-                    <NativeSelect
-                        v-if="showsCategoryFilter"
-                        v-model="category"
-                        aria-label="Catégorie"
-                        class="border-input h-11 py-0 shadow-xs sm:h-9"
-                        @change="load()"
-                    >
-                        <option value="">Toutes les catégories</option>
-                        <option
-                            v-for="option in categories"
-                            :key="option.id"
-                            :value="String(option.id)"
+                    <div v-if="showsCategoryFilter" class="w-full sm:w-56">
+                        <NativeSelect
+                            v-model="category"
+                            aria-label="Catégorie"
+                            class="border-input h-11 py-0 shadow-xs sm:h-9"
+                            @change="load()"
                         >
-                            {{ option.name }}
-                        </option>
-                    </NativeSelect>
-                    <NativeSelect
-                        v-if="showsLocationFilter"
-                        v-model="location"
-                        aria-label="Emplacement"
-                        class="border-input h-11 py-0 shadow-xs sm:h-9"
-                        @change="load()"
-                    >
-                        <option value="">Tous les emplacements</option>
-                        <option
-                            v-for="option in locations"
-                            :key="option.id"
-                            :value="String(option.id)"
+                            <option value="">Toutes les catégories</option>
+                            <option
+                                v-for="option in categories"
+                                :key="option.id"
+                                :value="String(option.id)"
+                            >
+                                {{ option.name }}
+                            </option>
+                        </NativeSelect>
+                    </div>
+                    <div v-if="showsLocationFilter" class="w-full sm:w-56">
+                        <NativeSelect
+                            v-model="location"
+                            aria-label="Emplacement"
+                            class="border-input h-11 py-0 shadow-xs sm:h-9"
+                            @change="load()"
                         >
-                            {{ option.name }}
-                        </option>
-                    </NativeSelect>
+                            <option value="">Tous les emplacements</option>
+                            <option
+                                v-for="option in locations"
+                                :key="option.id"
+                                :value="String(option.id)"
+                            >
+                                {{ option.name }}
+                            </option>
+                        </NativeSelect>
+                    </div>
                     <Button
+                        v-if="hasFilters"
                         type="button"
-                        variant="outline"
-                        :disabled="!hasFilters"
+                        variant="ghost"
+                        size="sm"
                         @click="clearFilters"
                     >
-                        Réinitialiser
+                        <X class="size-4" />Réinitialiser
                     </Button>
                 </div>
             </section>
@@ -454,24 +502,11 @@ function createAt(row: PlanningRow, date: string): void {
                     :from="agendaFrom"
                 />
 
-                <section
-                    class="grid gap-3"
-                    aria-labelledby="planning-grid-title"
-                >
-                    <div
-                        class="flex flex-wrap items-baseline justify-between gap-2"
-                    >
-                        <h2 id="planning-grid-title" class="font-semibold">
-                            {{ groupLabels[group] }}
-                        </h2>
-                        <p
-                            v-if="!canManage"
-                            class="text-muted-foreground text-xs"
-                        >
-                            Les réservations des autres personnes apparaissent
-                            comme « Réservé ».
-                        </p>
-                    </div>
+                <section class="grid gap-3" :aria-label="groupLabels[group]">
+                    <p v-if="!canManage" class="text-muted-foreground text-xs">
+                        Les réservations des autres personnes apparaissent comme
+                        « Réservé ».
+                    </p>
                     <Alert v-if="retryList" variant="destructive">
                         <AlertDescription
                             class="flex flex-wrap items-center justify-between gap-2"

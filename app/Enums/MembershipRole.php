@@ -21,28 +21,10 @@ enum MembershipRole: string
     }
 
     /**
-     * Managers run the station: approvals, catalogue, finances, members and settings.
+     * Managers run the station (members, settings, what the other roles may do) and hold every StationCapability.
      */
     public function canManageStation(): bool
     {
         return $this === self::Manager;
-    }
-
-    /**
-     * Managers and technicians run the equipment desk: handoffs, returns, maintenance and audits.
-     */
-    public function canOperateStation(): bool
-    {
-        return $this === self::Manager || $this === self::Technician;
-    }
-
-    /**
-     * Role values that run the equipment desk, for membership pivot queries.
-     *
-     * @return list<string>
-     */
-    public static function operatingValues(): array
-    {
-        return [self::Manager->value, self::Technician->value];
     }
 }

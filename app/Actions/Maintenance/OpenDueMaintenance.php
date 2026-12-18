@@ -2,6 +2,7 @@
 
 namespace App\Actions\Maintenance;
 
+use App\Actions\Issues\AssignEquipmentIssue;
 use App\Actions\Ledger\RecordLedgerEntry;
 use App\Actions\Notifications\ImportantEventNotifier;
 use App\Enums\EquipmentIssueStatus;
@@ -13,6 +14,7 @@ use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,6 +23,8 @@ use Illuminate\Support\Facades\DB;
  * Each concerned item in service gets ONE open preventive issue per plan (a category plan fans out to the
  * active items of its category); running it again opens nothing new. The equipment stays in service: a
  * manager decides when to start the maintenance. The station managers are told once per plan and run.
+ * The work orders are assigned to the responsible people of the plan who are still assignable, and they
+ * are told as well.
  *
  * Before looking at due dates, a plan whose preventive issue was resolved without rolling it forward
  * (equipment put back into service through another path) is brought up to date.
@@ -93,9 +97,14 @@ class OpenDueMaintenance
                 : "{$plan->name}\n\n".trim($plan->notes);
             $scheduledFor = $plan->next_due_on?->toDateString();
             $ledgerItems = [];
+            $planAssigneeIds = $plan->assignees()->pluck('users.id')->map(fn (mixed $id): int => (int) $id)->all();
+            $assignees = $planAssigneeIds === []
+                ? new EloquentCollection
+                : AssignEquipmentIssue::assignableMembers($plan->station, $planAssigneeIds);
+            $assignments = $assignees->mapWithKeys(fn (User $member): array => [$member->id => ['assigned_by_id' => $actor?->id]])->all();
 
             foreach ($items as $item) {
-                $item->issues()->create([
+                $issue = $item->issues()->create([
                     'station_id' => $plan->station_id,
                     'maintenance_plan_id' => $plan->id,
                     'opened_by_id' => null,
@@ -104,6 +113,7 @@ class OpenDueMaintenance
                     'opened_at' => $now,
                     'scheduled_for' => $scheduledFor,
                 ]);
+                $issue->assignees()->attach($assignments);
 
                 $state = $this->equipmentState($item);
                 $ledgerItems[] = ['equipment_item_id' => $item->id, 'before' => $state, 'after' => $state];
@@ -121,10 +131,11 @@ class OpenDueMaintenance
                     'plan_id' => $plan->id,
                     'scheduled_for' => $scheduledFor,
                     'next_due_km' => $plan->next_due_km,
+                    'assignee_ids' => array_keys($assignments) ?: null,
                 ], fn (mixed $value): bool => $value !== null)],
             );
 
-            $this->notifier->maintenanceDue($plan, $items->count(), $actor);
+            $this->notifier->maintenanceDue($plan, $items->count(), $actor, $assignees);
 
             return $items->count();
         }, attempts: 3);
