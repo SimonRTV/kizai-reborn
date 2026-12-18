@@ -69,7 +69,6 @@ class CheckoutController extends Controller
             'canCheckoutImmediately' => $user->can(ReservationPolicy::APPROVE)
                 && $user->can(ReservationPolicy::HANDOFF)
                 && ($canManage || ($user->canAutoApproveFor($station) && $user->canSelfServiceFor($station))),
-            'canPrintLabels' => $user->can('printLabels', EquipmentItem::class),
             'timezone' => $station->timezone,
         ]);
     }

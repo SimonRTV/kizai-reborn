@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Form, Link, router, useRemember } from '@inertiajs/vue3';
+import { Form, router, useRemember } from '@inertiajs/vue3';
 import {
     AlertCircle,
     AlertTriangle,
@@ -10,7 +10,6 @@ import {
     ScanLine,
     CheckCircle2,
     PackageCheck,
-    Printer,
     Trash2,
     X,
 } from '@lucide/vue';
@@ -41,7 +40,6 @@ import {
     create,
     store,
 } from '@/actions/App/Http/Controllers/CheckoutController';
-import { index as qrLabelsIndex } from '@/actions/App/Http/Controllers/QrLabelController';
 import CheckoutItemPicker from '@/components/checkouts/CheckoutItemPicker.vue';
 import type {
     CheckoutCart,
@@ -64,7 +62,6 @@ const props = defineProps<{
     members: Array<{ id: number; name: string }>;
     canManage: boolean;
     canCheckoutImmediately: boolean;
-    canPrintLabels: boolean;
     timezone: string;
 }>();
 
@@ -245,16 +242,8 @@ function displayedStatus(item: CheckoutItem): string {
 </script>
 
 <template>
-    <div class="admin-page flex flex-1 flex-col pb-28 md:pb-12">
-        <PageHeader title="Sortie de matériel">
-            <template v-if="canPrintLabels" #actions>
-                <Button as-child variant="outline">
-                    <Link :href="qrLabelsIndex()"
-                        ><Printer />Étiquettes QR</Link
-                    >
-                </Button>
-            </template>
-        </PageHeader>
+    <div class="admin-page flex flex-1 flex-col pb-36 md:pb-12">
+        <PageHeader title="Sortie de matériel" />
 
         <fieldset
             class="grid min-w-0 grid-cols-2 gap-2 sm:gap-3"
@@ -752,10 +741,14 @@ function displayedStatus(item: CheckoutItem): string {
                 </section>
 
                 <div
-                    class="bg-background/95 fixed inset-x-0 bottom-0 z-20 border-t p-3 backdrop-blur md:static md:border-0 md:bg-transparent md:p-0"
+                    class="bg-background/95 fixed inset-x-0 bottom-0 z-20 border-t px-4 pt-3 pb-[calc(1.25rem+env(safe-area-inset-bottom))] backdrop-blur md:static md:border-0 md:bg-transparent md:p-0"
                 >
-                    <div class="flex items-center justify-between gap-3">
-                        <p class="text-muted-foreground text-sm">
+                    <div
+                        class="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between md:gap-3"
+                    >
+                        <p
+                            class="text-muted-foreground text-center text-xs md:text-left md:text-sm"
+                        >
                             {{ cart.available_count }}
                             {{
                                 cart.available_count === 1
@@ -766,7 +759,7 @@ function displayedStatus(item: CheckoutItem): string {
                         <Button
                             type="submit"
                             size="lg"
-                            class="flex-1 sm:flex-none"
+                            class="h-14 w-full text-base md:h-10 md:w-auto md:text-sm"
                             :disabled="processing || cartBusy || periodChanged"
                         >
                             <Spinner v-if="processing" />

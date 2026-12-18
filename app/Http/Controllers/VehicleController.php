@@ -144,7 +144,7 @@ class VehicleController extends Controller
                 : $qrCodes->dataUri(route('scan.equipment.show', $chassis)),
             'timezone' => $station->timezone,
             'links' => [
-                'maintenance' => Route::has('maintenance.index') && $user->can('viewAny', MaintenancePlan::class)
+                'maintenance' => Route::has('maintenance.index') && $user->can('viewAny', EquipmentIssue::class)
                     ? route('maintenance.index', absolute: false)
                     : null,
             ],

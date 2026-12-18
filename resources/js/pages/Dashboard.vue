@@ -429,24 +429,8 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                     : 'Suivez vos demandes, vos prochaines réservations et le matériel actuellement sous votre responsabilité.'
             "
         >
-            <template
-                v-if="
-                    can.createReservations ||
-                    (can.checkout &&
-                        (isManagementView ||
-                            dashboard.capabilities.can_self_service))
-                "
-                #actions
-            >
-                <Button
-                    v-if="
-                        can.checkout &&
-                        (isManagementView ||
-                            dashboard.capabilities.can_self_service)
-                    "
-                    as-child
-                    variant="outline"
-                >
+            <template v-if="can.createReservations || can.checkout" #actions>
+                <Button v-if="can.checkout" as-child variant="outline">
                     <Link :href="checkoutCreate()">
                         <QrCode class="size-4" />Scanner / sortir
                     </Link>
@@ -1725,13 +1709,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                                     >Voir le matériel disponible</Link
                                 >
                             </Button>
-                            <Button
-                                v-if="
-                                    can.checkout &&
-                                    dashboard.capabilities.can_self_service
-                                "
-                                as-child
-                            >
+                            <Button v-if="can.checkout" as-child>
                                 <Link :href="checkoutCreate()">
                                     <QrCode class="size-4" />Scanner du matériel
                                 </Link>

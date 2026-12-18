@@ -530,7 +530,9 @@ class VehicleManagementTest extends TestCase
         $this->actingAs($this->member)->get(route('vehicles.show', $vehicle))->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('currentLoad.0.reservation.title', 'Reportage montagne')
+                ->where('links.maintenance', null)
                 ->where('permissions.viewLedger', false));
+        $this->actingAs($this->member)->get(route('maintenance.index'))->assertForbidden();
     }
 
     public function test_the_management_dashboard_shows_the_fleet_card_to_managers_only(): void

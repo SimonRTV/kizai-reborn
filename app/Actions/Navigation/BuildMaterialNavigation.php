@@ -141,7 +141,7 @@ class BuildMaterialNavigation
             'createReservations' => $user->can('create', Reservation::class),
             'checkout' => $station instanceof Station
                 && $user->can('useQrCheckout', Reservation::class)
-                && $user->canSelfServiceFor($station),
+                && $user->can('create', Reservation::class),
             'viewIssues' => $viewIssues,
             'viewAssignedIssues' => ! $viewIssues
                 && $station instanceof Station

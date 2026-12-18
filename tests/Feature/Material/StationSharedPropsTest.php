@@ -172,7 +172,7 @@ class StationSharedPropsTest extends TestCase
             'member' => ['member', false, [
                 'createStation' => false, 'manageStation' => false, 'viewEquipment' => true, 'manageEquipment' => false,
                 'printLabels' => false, 'viewKits' => true, 'manageKits' => false, 'viewReservations' => true,
-                'createReservations' => true, 'checkout' => false, 'viewIssues' => false, 'viewAssignedIssues' => false, 'viewAudits' => false, 'viewLedger' => false,
+                'createReservations' => true, 'checkout' => true, 'viewIssues' => false, 'viewAssignedIssues' => false, 'viewAudits' => false, 'viewLedger' => false,
                 'viewProductions' => true, 'manageProductions' => true, 'viewVehicles' => true, 'manageVehicles' => false,
                 'viewPlanning' => true, 'viewMaintenance' => false, 'reportIssues' => true,
             ]],
@@ -217,6 +217,16 @@ class StationSharedPropsTest extends TestCase
         });
     }
 
+    public function test_members_without_self_service_reach_the_checkout_page_from_the_navigation(): void
+    {
+        $member = $this->createStationMember(role: 'member', canSelfService: false);
+
+        $this->actingAs($member)->get(route('checkouts.create'))->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('auth.can.checkout', true)
+            ->where('canCheckoutImmediately', false)
+            ->where('navigation.material.0.key', 'checkout'));
+    }
+
     public function test_abilities_require_the_global_permission_too(): void
     {
         $manager = $this->createStationMember(role: 'manager', withTeamRole: false);
@@ -258,6 +268,7 @@ class StationSharedPropsTest extends TestCase
         $this->actingAs($member)->get(route('dashboard'))->assertInertia(fn (Assert $page) => $page
             ->where('navigation.stationCreateUrl', '/stations/create')
             ->where('navigation.material', [
+                ['key' => 'checkout', 'title' => 'Scanner / sortir', 'href' => '/checkouts/create', 'icon' => 'qr-code', 'group' => 'workspace'],
                 ['key' => 'reservations', 'title' => 'Mes réservations', 'href' => '/reservations?view=list&scope=mine', 'icon' => 'calendar-days', 'group' => 'workspace'],
                 ['key' => 'planning', 'title' => 'Planning', 'href' => '/planning', 'icon' => 'chart-gantt', 'group' => 'workspace'],
                 ['key' => 'productions', 'title' => 'Productions', 'href' => '/productions', 'icon' => 'clapperboard', 'group' => 'workspace'],
