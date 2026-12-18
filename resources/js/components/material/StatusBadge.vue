@@ -33,6 +33,7 @@ const labels: Record<string, string> = {
     open: 'Ouvert',
     other: 'Autre',
     owner: 'Propriétaire',
+    technician: 'Technicien',
     pending_inspection: 'Inspection en attente',
     pending: 'À vérifier',
     planned: 'Planifiée',

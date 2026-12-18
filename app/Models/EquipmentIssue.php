@@ -83,7 +83,7 @@ class EquipmentIssue extends Model
     }
 
     /**
-     * Members responsible for the repair or its follow-up.
+     * Members responsible for the repair or its follow-up, by name (the order of the assignable members).
      *
      * @return BelongsToMany<User, $this>
      */
@@ -91,7 +91,9 @@ class EquipmentIssue extends Model
     {
         return $this->belongsToMany(User::class, 'equipment_issue_assignees')
             ->withPivot('assigned_by_id')
-            ->withTimestamps();
+            ->withTimestamps()
+            ->orderBy('users.name')
+            ->orderBy('users.id');
     }
 
     /**

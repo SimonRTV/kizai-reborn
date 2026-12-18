@@ -68,7 +68,7 @@ class MaterialIntegrationSourceTest extends TestCase
 
         foreach ([
             'created', 'updated', 'deleted', 'disabled', 'enabled', 'invitation_sent', 'password_reset_sent',
-            'password_reset', 'password_changed', 'security_reset', 'owner_assigned', 'station_owner_assigned',
+            'password_reset', 'password_changed', 'security_reset', 'manager_assigned', 'station_manager_assigned',
             'archived', 'restored',
         ] as $event) {
             $this->assertMatchesRegularExpression("/\n    {$event}: '[^']+',/", $page, "No French label for the {$event} activity event.");

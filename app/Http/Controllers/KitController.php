@@ -97,7 +97,7 @@ class KitController extends Controller
 
         return Inertia::render('kits/Show', [
             'kit' => $kit,
-            'upcomingReservations' => $this->upcomingReservations($kit, $user, $user->managesStation($station)),
+            'upcomingReservations' => $this->upcomingReservations($kit, $user, $user->operatesStation($station)),
             'timezone' => $station->timezone,
             'qrCode' => $qrCodes->dataUri(route('scan.kits.show', $kit)),
             'vehicleUrl' => $kit->vehicle !== null && Route::has('vehicles.show')

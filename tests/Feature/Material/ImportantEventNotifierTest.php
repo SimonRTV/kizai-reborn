@@ -37,7 +37,7 @@ class ImportantEventNotifierTest extends TestCase
         Queue::fake();
         $this->registerMaterialRoutes();
         $this->station = $this->createStation(['name' => 'Studio Nord']);
-        $this->owner = $this->createStationMember($this->station, 'owner', withTeamRole: false);
+        $this->owner = $this->createStationMember($this->station, 'manager', withTeamRole: false);
         $this->manager = $this->createStationMember($this->station, 'manager', withTeamRole: false);
         $this->member = $this->createStationMember($this->station, withTeamRole: false, userAttributes: ['name' => 'Marie Membre']);
     }
@@ -166,6 +166,22 @@ class ImportantEventNotifierTest extends TestCase
         $this->assertSame('/issues?status=open', $data['action_path']);
         $this->assertSame('equipment_issue_opened', $data['kind']);
         $this->assertSame($issue->id, $data['issue_id']);
+    }
+
+    public function test_technicians_are_told_about_equipment_problems_but_not_about_approval_requests(): void
+    {
+        $technician = $this->createStationMember($this->station, 'technician', withTeamRole: false);
+        $reservation = Reservation::factory()->for($this->station)->create(['requested_by_id' => $this->member->id]);
+        $equipment = EquipmentItem::factory()->for($this->station)->create();
+        $issue = EquipmentIssue::factory()->for($this->station)->for($equipment)->create(['type' => 'damage']);
+
+        app(ImportantEventNotifier::class)->reservationNeedsApproval($reservation, $this->member);
+
+        $this->assertNotContains($technician->id, $this->recipientIds());
+
+        app(ImportantEventNotifier::class)->equipmentIssueReported($issue, $this->member);
+
+        $this->assertContains($technician->id, $this->recipientIds());
     }
 
     public function test_reported_problems_notify_active_managers_except_the_reporter(): void

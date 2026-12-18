@@ -2,37 +2,38 @@
 
 namespace App\Actions\Stations;
 
+use App\Enums\MembershipRole;
 use App\Models\Station;
 use App\Models\User;
 
 /**
- * Keep shared stations repairable: a station with other members must keep an active owner.
+ * Keep shared stations repairable: a station with other members must keep an active manager.
  *
- * Call inside a transaction; the user's owned stations are locked while they are inspected.
+ * Call inside a transaction; the user's managed stations are locked while they are inspected.
  */
-class EnsureStationOwnerContinuity
+class EnsureStationManagerContinuity
 {
     /**
-     * The first non-archived station (by name) that has other members and no active owner besides the given user.
+     * The first non-archived station (by name) that has other members and no active manager besides the given user.
      */
     public function stationRelyingOn(User $user): ?Station
     {
-        $ownedStationIds = $user->stations()
-            ->wherePivot('role', 'owner')
+        $managedStationIds = $user->stations()
+            ->wherePivot('role', MembershipRole::Manager->value)
             ->whereNull('stations.archived_at')
             ->pluck('stations.id');
 
-        if ($ownedStationIds->isEmpty()) {
+        if ($managedStationIds->isEmpty()) {
             return null;
         }
 
         return Station::query()
-            ->whereKey($ownedStationIds)
+            ->whereKey($managedStationIds)
             ->orderBy('name')
             ->lockForUpdate()
             ->get()
             ->first(fn (Station $station): bool => $this->hasOtherMembers($station, $user)
-                && ! $this->hasAnotherActiveOwner($station, $user));
+                && ! $this->hasAnotherActiveManager($station, $user));
     }
 
     /**
@@ -64,12 +65,12 @@ class EnsureStationOwnerContinuity
     }
 
     /**
-     * Whether the station keeps an owner whose account is not suspended once the given user stops owning it.
+     * Whether the station keeps a manager whose account is not suspended once the given user stops managing it.
      */
-    public function hasAnotherActiveOwner(Station $station, User $user): bool
+    public function hasAnotherActiveManager(Station $station, User $user): bool
     {
         return $station->users()
-            ->wherePivot('role', 'owner')
+            ->wherePivot('role', MembershipRole::Manager->value)
             ->whereKeyNot($user->getKey())
             ->whereNull('users.disabled_at')
             ->exists();

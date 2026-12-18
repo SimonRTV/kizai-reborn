@@ -7,7 +7,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | Baseline Spatie role granted to every station member. It holds every
-    | material permission; station membership (owner, manager, member)
+    | material permission; station membership (manager, technician, member)
     | decides what a user may do inside a given station.
     |
     */

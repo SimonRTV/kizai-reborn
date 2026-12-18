@@ -44,7 +44,7 @@ class EquipmentIssuePolicyTest extends TestCase
      */
     public static function stationRoles(): array
     {
-        return ['member' => ['member'], 'manager' => ['manager'], 'owner' => ['owner']];
+        return ['member' => ['member'], 'technician' => ['technician'], 'manager' => ['manager']];
     }
 
     #[DataProvider('stationRoles')]
@@ -89,7 +89,7 @@ class EquipmentIssuePolicyTest extends TestCase
      */
     public static function returnToServiceMatrix(): array
     {
-        return ['member' => ['member', false], 'manager' => ['manager', true], 'owner' => ['owner', true]];
+        return ['member' => ['member', false], 'technician' => ['technician', true], 'manager' => ['manager', true]];
     }
 
     #[DataProvider('returnToServiceMatrix')]

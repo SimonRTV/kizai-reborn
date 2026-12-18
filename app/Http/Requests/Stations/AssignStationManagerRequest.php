@@ -8,7 +8,7 @@ use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
-class AssignStationOwnerRequest extends FormRequest
+class AssignStationManagerRequest extends FormRequest
 {
     public function authorize(): bool
     {
@@ -31,13 +31,13 @@ class AssignStationOwnerRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'user_id.required' => 'Choisissez le compte à nommer propriétaire.',
-            'user_id.integer' => 'Choisissez le compte à nommer propriétaire.',
+            'user_id.required' => 'Choisissez le compte à nommer responsable.',
+            'user_id.integer' => 'Choisissez le compte à nommer responsable.',
             'user_id.exists' => 'Choisissez un compte actif.',
         ];
     }
 
-    public function owner(): User
+    public function manager(): User
     {
         return User::query()->findOrFail($this->integer('user_id'));
     }

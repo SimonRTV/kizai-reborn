@@ -31,6 +31,7 @@ import QrLabelController from '@/actions/App/Http/Controllers/QrLabelController'
 import { show as reservationShow } from '@/actions/App/Http/Controllers/ReservationController';
 import { ConfirmationAction, PageHeader } from '@/components/application';
 import WarrantyBadge from '@/components/equipment/WarrantyBadge.vue';
+import UpdateConditionDialog from '@/components/equipment/UpdateConditionDialog.vue';
 import ReportIssueDialog from '@/components/issues/ReportIssueDialog.vue';
 import ReturnToServiceDialog from '@/components/issues/ReturnToServiceDialog.vue';
 import StartMaintenanceDialog from '@/components/issues/StartMaintenanceDialog.vue';
@@ -64,6 +65,7 @@ const props = defineProps<{
     canManage: boolean;
     permissions: {
         update: boolean;
+        updateCondition?: boolean;
         retire: boolean;
         reactivate?: boolean;
         returnToService?: boolean;
@@ -73,6 +75,8 @@ const props = defineProps<{
         viewIssues: boolean;
         reportIssue?: boolean;
     };
+    /** Conditions a technician may set from the « État et photo » dialog. */
+    conditions?: Array<{ value: string; label: string }>;
     /** Preventive plans, open issues and maintenance history of this equipment. */
     maintenance?: EquipmentMaintenance;
     qrCode: string;
@@ -548,6 +552,13 @@ onBeforeUnmount(() => {
                             l’étiquette QR
                         </a>
                     </Button>
+                    <UpdateConditionDialog
+                        v-if="
+                            permissions.updateCondition && !permissions.update
+                        "
+                        :equipment-item="equipmentItem"
+                        :conditions="conditions ?? []"
+                    />
                     <Button v-if="permissions.update" as-child>
                         <Link
                             :href="

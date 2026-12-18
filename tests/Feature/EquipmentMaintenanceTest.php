@@ -113,7 +113,7 @@ class EquipmentMaintenanceTest extends TestCase
 
     public function test_starting_maintenance_with_an_open_issue_attaches_to_it_and_keeps_one_issue(): void
     {
-        $owner = $this->createStationMember($this->station, 'owner');
+        $owner = $this->createStationMember($this->station, 'manager');
         $equipment = EquipmentItem::factory()->for($this->station)->create(['current_location_id' => $this->location->id]);
         $existing = EquipmentIssue::factory()->create([
             'station_id' => $this->station->id,

@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 import { toast } from 'vue-sonner';
 import {
     archive,
-    assignOwner,
+    assignManager,
     index,
     restore,
 } from '@/actions/App/Http/Controllers/StationAdministrationController';
@@ -45,9 +45,9 @@ import {
     TableRow,
 } from '@/components/ui/table';
 
-type StationStatus = 'active' | 'ownerless' | 'archived';
+type StationStatus = 'active' | 'managerless' | 'archived';
 
-type StationOwner = {
+type StationManager = {
     id: number;
     name: string;
     email: string;
@@ -63,11 +63,11 @@ type AdministeredStation = {
     archived_at: string | null;
     created_at: string | null;
     members_count: number;
-    owners_count: number;
-    active_owners_count: number;
+    managers_count: number;
+    active_managers_count: number;
     equipment_count: number;
     items_in_custody_count: number;
-    owners: StationOwner[];
+    managers: StationManager[];
 };
 
 type AccountOption = { id: number; name: string; email: string };
@@ -90,25 +90,25 @@ defineOptions({
 
 const statusLabels: Record<StationStatus, string> = {
     active: 'Active',
-    ownerless: 'Sans propriétaire actif',
+    managerless: 'Sans responsable actif',
     archived: 'Archivée',
 };
 
-const ownerStation = ref<AdministeredStation | null>(null);
-const ownerOpen = ref(false);
+const managerStation = ref<AdministeredStation | null>(null);
+const managerOpen = ref(false);
 const stationToArchive = ref<AdministeredStation | null>(null);
 const archiveOpen = ref(false);
 const processingId = ref<number | null>(null);
 
-/** Accounts that are not already an active owner of the station being repaired. */
-const ownerCandidates = computed(() => {
-    const ownerIds = new Set(
-        (ownerStation.value?.owners ?? [])
-            .filter((owner) => !owner.is_disabled)
-            .map((owner) => owner.id),
+/** Accounts that are not already an active manager of the station being repaired. */
+const managerCandidates = computed(() => {
+    const managerIds = new Set(
+        (managerStation.value?.managers ?? [])
+            .filter((manager) => !manager.is_disabled)
+            .map((manager) => manager.id),
     );
 
-    return props.users.filter((user) => !ownerIds.has(user.id));
+    return props.users.filter((user) => !managerIds.has(user.id));
 });
 
 const archiveDescription = computed(() => {
@@ -138,9 +138,9 @@ function formatDate(value: string | null): string {
     );
 }
 
-function openOwnerDialog(station: AdministeredStation): void {
-    ownerStation.value = station;
-    ownerOpen.value = true;
+function openManagerDialog(station: AdministeredStation): void {
+    managerStation.value = station;
+    managerOpen.value = true;
 }
 
 function openArchiveDialog(station: AdministeredStation): void {
@@ -204,15 +204,15 @@ function restoreStation(station: AdministeredStation): void {
         <main class="admin-page flex flex-1 flex-col">
             <PageHeader
                 title="Stations"
-                description="Supervisez toutes les stations : nommez un propriétaire quand une station n’en a plus, archivez ou réactivez un espace."
+                description="Supervisez toutes les stations : nommez un responsable quand une station n’en a plus, archivez ou réactivez un espace."
             />
 
             <Card class="admin-resource-table">
                 <CardHeader>
                     <CardTitle>Toutes les stations</CardTitle>
                     <CardDescription>
-                        Une station sans propriétaire actif ne peut plus être
-                        gérée par ses membres : nommez-lui un propriétaire.
+                        Une station sans responsable actif ne peut plus être
+                        gérée par ses membres : nommez-lui un responsable.
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
@@ -226,7 +226,7 @@ function restoreStation(station: AdministeredStation): void {
                             <TableRow>
                                 <TableHead>Station</TableHead>
                                 <TableHead>Statut</TableHead>
-                                <TableHead>Propriétaires</TableHead>
+                                <TableHead>Responsables</TableHead>
                                 <TableHead class="text-right">
                                     Membres
                                 </TableHead>
@@ -284,33 +284,33 @@ function restoreStation(station: AdministeredStation): void {
                                     <p
                                         class="text-muted-foreground text-xs md:hidden"
                                     >
-                                        Propriétaires
+                                        Responsables
                                     </p>
                                     <ul
-                                        v-if="station.owners.length"
+                                        v-if="station.managers.length"
                                         class="grid gap-1"
                                     >
                                         <li
-                                            v-for="owner in station.owners"
-                                            :key="owner.id"
+                                            v-for="manager in station.managers"
+                                            :key="manager.id"
                                         >
                                             <span
                                                 :class="
-                                                    owner.is_disabled
+                                                    manager.is_disabled
                                                         ? 'text-muted-foreground line-through'
                                                         : ''
                                                 "
-                                                >{{ owner.name }}</span
+                                                >{{ manager.name }}</span
                                             >
                                             <span
-                                                v-if="owner.is_disabled"
+                                                v-if="manager.is_disabled"
                                                 class="text-kizai-terracotta ml-1 text-xs"
                                                 >compte suspendu</span
                                             >
                                         </li>
                                     </ul>
                                     <span v-else class="text-muted-foreground"
-                                        >Aucun propriétaire</span
+                                        >Aucun responsable</span
                                     >
                                 </TableCell>
                                 <TableCell
@@ -353,10 +353,10 @@ function restoreStation(station: AdministeredStation): void {
                                             :disabled="
                                                 processingId === station.id
                                             "
-                                            @click="openOwnerDialog(station)"
+                                            @click="openManagerDialog(station)"
                                         >
                                             <Crown data-icon="inline-start" />
-                                            Nommer un propriétaire
+                                            Nommer un responsable
                                         </Button>
                                         <Button
                                             v-if="station.status !== 'archived'"
@@ -408,33 +408,33 @@ function restoreStation(station: AdministeredStation): void {
             </Card>
         </main>
 
-        <AlertDialog v-model:open="ownerOpen">
-            <AlertDialogContent v-if="ownerStation">
+        <AlertDialog v-model:open="managerOpen">
+            <AlertDialogContent v-if="managerStation">
                 <Form
-                    :key="ownerStation.id"
-                    v-bind="assignOwner.form(ownerStation.id)"
+                    :key="managerStation.id"
+                    v-bind="assignManager.form(managerStation.id)"
                     #default="{ errors, processing }"
                     class="grid gap-4"
                     :options="{ preserveScroll: true }"
                     reset-on-success
-                    @success="ownerOpen = false"
+                    @success="managerOpen = false"
                 >
                     <AlertDialogHeader>
                         <AlertDialogTitle>
-                            Nommer un propriétaire pour «
-                            {{ ownerStation.name }} »
+                            Nommer un responsable pour «
+                            {{ managerStation.name }} »
                         </AlertDialogTitle>
                         <AlertDialogDescription>
-                            Le compte choisi devient propriétaire de la station
+                            Le compte choisi devient responsable de la station
                             (il y est ajouté s’il n’en est pas encore membre) et
-                            reçoit le rôle d’équipe. Les propriétaires actuels
+                            reçoit le rôle d’équipe. Les responsables actuels
                             conservent leur accès.
                         </AlertDialogDescription>
                     </AlertDialogHeader>
                     <div class="grid gap-2">
-                        <Label for="station-owner-user">Compte</Label>
+                        <Label for="station-manager-user">Compte</Label>
                         <NativeSelect
-                            id="station-owner-user"
+                            id="station-manager-user"
                             name="user_id"
                             class="min-h-11"
                             required
@@ -443,7 +443,7 @@ function restoreStation(station: AdministeredStation): void {
                         >
                             <option value="" disabled>Choisir un compte</option>
                             <option
-                                v-for="user in ownerCandidates"
+                                v-for="user in managerCandidates"
                                 :key="user.id"
                                 :value="user.id"
                             >
@@ -451,7 +451,7 @@ function restoreStation(station: AdministeredStation): void {
                             </option>
                         </NativeSelect>
                         <p
-                            v-if="!ownerCandidates.length"
+                            v-if="!managerCandidates.length"
                             class="text-muted-foreground text-sm"
                         >
                             Aucun autre compte actif ne peut être nommé : créez
@@ -465,11 +465,11 @@ function restoreStation(station: AdministeredStation): void {
                         </AlertDialogCancel>
                         <Button
                             type="submit"
-                            :disabled="processing || !ownerCandidates.length"
+                            :disabled="processing || !managerCandidates.length"
                         >
                             <Spinner v-if="processing" />
                             <Crown v-else class="size-4" />
-                            Nommer propriétaire
+                            Nommer responsable
                         </Button>
                     </AlertDialogFooter>
                 </Form>

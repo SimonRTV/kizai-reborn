@@ -32,8 +32,8 @@ const props = defineProps<{
 }>();
 
 const roleLabels: Record<MembershipRole, string> = {
-    owner: 'propriétaire',
     manager: 'responsable',
+    technician: 'technicien',
     member: 'membre',
 };
 

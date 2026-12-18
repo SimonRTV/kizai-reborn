@@ -4,6 +4,7 @@ import { CalendarClock, Wrench } from '@lucide/vue';
 import { computed } from 'vue';
 import { index as issuesIndex } from '@/actions/App/Http/Controllers/EquipmentIssueController';
 import { index as maintenanceIndex } from '@/actions/App/Http/Controllers/MaintenanceController';
+import IssueAssignees from '@/components/issues/IssueAssignees.vue';
 import MaintenancePlanDialog from '@/components/maintenance/MaintenancePlanDialog.vue';
 import StatusBadge from '@/components/material/StatusBadge.vue';
 import { Button } from '@/components/ui/button';
@@ -35,6 +36,7 @@ type IssueRow = {
     vendor: string | null;
     cost_cents: number | null;
     plan: { id: number; name: string } | null;
+    assignees: Array<{ id: number; name: string }>;
 };
 
 export type EquipmentMaintenance = {
@@ -305,6 +307,7 @@ const isEmpty = computed(
                     >
                         Prestataire : {{ issue.vendor }}
                     </p>
+                    <IssueAssignees :assignees="issue.assignees" class="mt-2" />
                 </li>
             </ul>
             <p v-else class="text-muted-foreground mt-2 text-sm">
@@ -353,6 +356,7 @@ const isEmpty = computed(
                             ({{ issue.vendor }})
                         </template>
                     </p>
+                    <IssueAssignees :assignees="issue.assignees" class="mt-2" />
                 </li>
             </ul>
         </div>

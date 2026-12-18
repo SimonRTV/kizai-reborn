@@ -99,7 +99,7 @@ class VehicleController extends Controller
         Gate::authorize('view', $vehicle);
         /** @var User $user */
         $user = $request->user();
-        $canManage = $user->managesStation($station);
+        $canManage = $user->operatesStation($station);
         $vehicle->load([
             'equipmentItem.attachments',
             'equipmentItem.category:id,name',

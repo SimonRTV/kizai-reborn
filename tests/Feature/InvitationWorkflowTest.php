@@ -83,29 +83,36 @@ class InvitationWorkflowTest extends TestCase
         $this->assertSame(['Cette invitation expire dans un jour.'], (new StationInvitationNotification($invitation))->toMail(new AnonymousNotifiable)->outroLines);
     }
 
-    public function test_managers_can_only_invite_plain_members_and_owners_any_role(): void
+    public function test_managers_invite_any_role_and_technicians_cannot_invite(): void
     {
         Notification::fake();
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
         $manager = $this->createStationMember($station, 'manager');
+        $technician = $this->createStationMember($station, 'technician');
+
+        $this->actingAs($technician)
+            ->post(route('station.invitations.store'), ['email' => 'crew@example.com', 'role' => 'member'])
+            ->assertForbidden();
 
         $this->actingAs($manager)
             ->post(route('station.invitations.store'), ['email' => 'boss@example.com', 'role' => 'manager'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('station.invitations.store'), ['email' => 'desk@example.com', 'role' => 'technician'])
+            ->assertSessionHasNoErrors();
+        $this->post(route('station.invitations.store'), ['email' => 'former@example.com', 'role' => 'owner'])
             ->assertSessionHasErrors('role');
 
-        $this->actingAs($owner)
-            ->post(route('station.invitations.store'), ['email' => 'boss@example.com', 'role' => 'owner'])
-            ->assertSessionHasNoErrors();
-
-        $this->assertSame('owner', StationInvitation::query()->sole()->role->value);
+        $this->assertSame(
+            ['boss@example.com' => 'manager', 'desk@example.com' => 'technician'],
+            StationInvitation::query()->orderBy('email')->get()->mapWithKeys(fn (StationInvitation $invitation): array => [$invitation->email => $invitation->role->value])->all(),
+        );
     }
 
     public function test_duplicate_invitations_and_existing_members_are_rejected(): void
     {
         Notification::fake();
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $this->createStationMember($station, 'member', userAttributes: ['email' => 'member@example.com']);
         StationInvitation::factory()->for($station)->create(['email' => 'pending@example.com', 'expires_at' => now()->addDay()]);
         StationInvitation::factory()->for($station)->create(['email' => 'expired@example.com', 'expires_at' => now()->subDay()]);
@@ -129,7 +136,7 @@ class InvitationWorkflowTest extends TestCase
     public function test_invitation_creation_is_throttled(): void
     {
         Notification::fake();
-        $owner = $this->createStationMember(role: 'owner');
+        $owner = $this->createStationMember(role: 'manager');
         $this->actingAs($owner);
 
         foreach (range(1, 10) as $attempt) {
@@ -144,7 +151,7 @@ class InvitationWorkflowTest extends TestCase
     public function test_a_signed_invitation_requires_a_verified_account_with_the_invited_email(): void
     {
         $station = $this->createStation(['name' => 'Studio Invité']);
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $invitation = StationInvitation::factory()->for($station)->create([
             'email' => 'crew@example.com',
             'role' => 'member',
@@ -271,16 +278,16 @@ class InvitationWorkflowTest extends TestCase
         $this->assertNull($otherInvitation->fresh()->revoked_at);
     }
 
-    public function test_accepting_never_demotes_an_existing_owner(): void
+    public function test_accepting_never_demotes_an_existing_manager(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner', userAttributes: ['email' => 'boss@example.com']);
+        $owner = $this->createStationMember($station, 'manager', userAttributes: ['email' => 'boss@example.com']);
         $invitation = StationInvitation::factory()->for($station)->create(['email' => 'boss@example.com', 'role' => 'member']);
         $acceptUrl = URL::temporarySignedRoute('invitations.accept', now()->addDays(7), ['station_invitation' => $invitation]);
 
         $this->actingAs($owner)->post($acceptUrl)->assertRedirect(route('dashboard'));
 
-        $this->assertSame('owner', $owner->membershipFor($station)?->getAttribute('role'));
+        $this->assertSame('manager', $owner->membershipFor($station)?->getAttribute('role'));
     }
 
     public function test_email_verification_returns_an_invited_user_to_the_signed_invitation(): void

@@ -44,7 +44,7 @@ class ReservationNotificationTest extends TestCase
 
         $this->station = $this->createStation(['name' => 'Studio Nord']);
         $this->manager = $this->createStationMember($this->station, 'manager');
-        $this->owner = $this->createStationMember($this->station, 'owner');
+        $this->owner = $this->createStationMember($this->station, 'manager');
         $this->borrower = $this->createStationMember($this->station, canSelfService: true);
         $this->member = $this->createStationMember($this->station);
         $location = Location::factory()->for($this->station)->create();

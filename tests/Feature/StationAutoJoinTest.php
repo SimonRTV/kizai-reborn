@@ -53,7 +53,7 @@ class StationAutoJoinTest extends TestCase
     public function test_accounts_created_by_an_administrator_join_the_only_station_as_plain_members(): void
     {
         $station = $this->createStation();
-        $this->createStationMember($station, 'owner');
+        $this->createStationMember($station, 'manager');
 
         $this->actingAs($this->administrator())
             ->post(route('users.store'), [
@@ -85,7 +85,7 @@ class StationAutoJoinTest extends TestCase
     public function test_the_creation_event_does_not_record_the_station(): void
     {
         $station = $this->createStation();
-        $this->createStationMember($station, 'owner');
+        $this->createStationMember($station, 'manager');
         $colleague = $this->createColleague();
 
         $this->assertTrue($colleague->belongsToStation($station));
@@ -120,9 +120,9 @@ class StationAutoJoinTest extends TestCase
     public function test_archived_stations_are_ignored_when_looking_for_the_only_station(): void
     {
         $archived = $this->createStation(['archived_at' => now()]);
-        $this->createStationMember($archived, 'owner');
+        $this->createStationMember($archived, 'manager');
         $station = $this->createStation();
-        $this->createStationMember($station, 'owner');
+        $this->createStationMember($station, 'manager');
 
         $colleague = $this->createColleague();
 
@@ -133,7 +133,7 @@ class StationAutoJoinTest extends TestCase
     public function test_auto_join_can_be_disabled(): void
     {
         config(['stations.auto_join' => false]);
-        $this->createStationMember($this->createStation(), 'owner');
+        $this->createStationMember($this->createStation(), 'manager');
 
         $colleague = $this->createColleague();
 
@@ -141,10 +141,10 @@ class StationAutoJoinTest extends TestCase
         $this->assertNull(app(JoinStation::class)->automaticStation());
     }
 
-    public function test_nobody_joins_a_station_without_any_owner(): void
+    public function test_nobody_joins_a_station_without_any_manager(): void
     {
         $station = $this->createStation();
-        $this->createStationMember($station, 'manager');
+        $this->createStationMember($station, 'technician');
 
         $colleague = $this->createColleague();
 
@@ -153,10 +153,10 @@ class StationAutoJoinTest extends TestCase
         $this->assertNull($colleague->fresh()?->current_station_id);
     }
 
-    public function test_nobody_joins_a_station_whose_only_owner_is_suspended(): void
+    public function test_nobody_joins_a_station_whose_only_manager_is_suspended(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner', userAttributes: ['disabled_at' => now()]);
+        $owner = $this->createStationMember($station, 'manager', userAttributes: ['disabled_at' => now()]);
 
         $colleague = $this->createColleague();
 
@@ -168,11 +168,11 @@ class StationAutoJoinTest extends TestCase
         $this->assertTrue(app(JoinStation::class)->automaticStation()?->is($station));
     }
 
-    public function test_one_active_owner_among_suspended_ones_is_enough(): void
+    public function test_one_active_manager_among_suspended_ones_is_enough(): void
     {
         $station = $this->createStation();
-        $this->createStationMember($station, 'owner', userAttributes: ['disabled_at' => now()]);
-        $this->createStationMember($station, 'owner');
+        $this->createStationMember($station, 'manager', userAttributes: ['disabled_at' => now()]);
+        $this->createStationMember($station, 'manager');
 
         $colleague = $this->createColleague();
 
@@ -182,7 +182,7 @@ class StationAutoJoinTest extends TestCase
     public function test_the_creation_page_announces_the_station_the_account_will_join(): void
     {
         $station = $this->createStation(['name' => 'Studio Lausanne']);
-        $this->createStationMember($station, 'owner');
+        $this->createStationMember($station, 'manager');
 
         $this->actingAs($this->administrator())
             ->get(route('users.create'))
@@ -203,13 +203,13 @@ class StationAutoJoinTest extends TestCase
         $this->actingAs($administrator)->get(route('users.create'))
             ->assertInertia(fn (Assert $page) => $page->where('automaticStation', null));
 
-        $this->createStationMember($station, 'owner');
+        $this->createStationMember($station, 'manager');
         config(['stations.auto_join' => false]);
         $this->actingAs($administrator)->get(route('users.create'))
             ->assertInertia(fn (Assert $page) => $page->where('automaticStation', null));
 
         config(['stations.auto_join' => true]);
-        $this->createStationMember($this->createStation(), 'owner');
+        $this->createStationMember($this->createStation(), 'manager');
         $this->actingAs($administrator)->get(route('users.create'))
             ->assertInertia(fn (Assert $page) => $page->where('automaticStation', null));
     }
@@ -229,13 +229,13 @@ class StationAutoJoinTest extends TestCase
     public function test_joining_keeps_an_existing_membership_untouched(): void
     {
         $station = $this->createStation();
-        $manager = $this->createStationMember($station, 'manager', canAutoApprove: true);
+        $manager = $this->createStationMember($station, 'technician', canAutoApprove: true);
         $other = $this->createStation();
         $manager->update(['current_station_id' => null]);
 
         app(JoinStation::class)->handle($station, $manager);
 
-        $this->assertSame('manager', $manager->membershipFor($station)?->getAttribute('role'));
+        $this->assertSame('technician', $manager->membershipFor($station)?->getAttribute('role'));
         $this->assertSame($station->id, $manager->fresh()?->current_station_id);
         $this->assertSame(1, $station->users()->whereKey($manager->id)->count());
         $this->assertFalse($manager->belongsToStation($other));

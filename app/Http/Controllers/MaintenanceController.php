@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Issues\AssignEquipmentIssue;
 use App\Actions\Issues\ResolveEquipmentIssue;
 use App\Actions\Maintenance\MaintenanceOverview;
 use App\Actions\Maintenance\MaintenancePlanSchedule;
@@ -14,6 +15,7 @@ use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\MaintenancePlan;
 use App\Models\Station;
+use App\Models\User;
 use App\Policies\EquipmentIssuePolicy;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Database\Eloquent\Builder;
@@ -26,9 +28,6 @@ class MaintenanceController extends Controller
     /** Number of resolved work orders per page of the history tab. */
     private const HISTORY_PER_PAGE = 20;
 
-    /** Issue types that are maintenance work (incidents stay on the issues page). */
-    private const WORK_TYPES = [EquipmentIssueType::Maintenance, EquipmentIssueType::Preventive];
-
     /**
      * The heavy lists are closures so switching tabs (a partial reload of `tab`) does not rebuild them.
      */
@@ -39,6 +38,7 @@ class MaintenanceController extends Controller
         $period = $request->period();
         $history = $this->history($station, $period);
         $canManagePlans = $user->can('create', MaintenancePlan::class);
+        $canManage = $user->can(EquipmentIssuePolicy::MANAGE) && $user->operatesStation($station);
         $todo = null;
         $todoRows = function () use (&$todo, $overview, $station): array {
             return $todo ??= $overview->todo($station);
@@ -50,7 +50,7 @@ class MaintenanceController extends Controller
             'inProgress' => fn () => $overview->inProgress($station),
             'plans' => fn () => $this->plans($station, $schedule),
             'history' => fn () => (clone $history)
-                ->with(['equipmentItem:id,asset_tag,name', 'maintenancePlan:id,name', 'resolvedBy:id,name'])
+                ->with(['equipmentItem:id,asset_tag,name', 'maintenancePlan:id,name', 'resolvedBy:id,name', 'assignees:id,name'])
                 ->latest('resolved_at')
                 ->latest('id')
                 ->paginate(self::HISTORY_PER_PAGE, pageName: 'history_page')
@@ -71,6 +71,7 @@ class MaintenanceController extends Controller
                     'equipment_item' => $issue->equipmentItem->only(['id', 'asset_tag', 'name']),
                     'plan' => $issue->maintenancePlan?->only(['id', 'name']),
                     'resolved_by' => $issue->resolvedBy?->only(['id', 'name']),
+                    'assignees' => MaintenanceOverview::assignees($issue),
                 ]),
             'historyTotalCostCents' => fn () => (int) (clone $history)->sum('cost_cents'),
             'period' => $period,
@@ -100,7 +101,11 @@ class MaintenanceController extends Controller
                 ->reject(fn (EquipmentCondition $condition): bool => in_array($condition, ResolveEquipmentIssue::OUT_OF_SERVICE_CONDITIONS, true))
                 ->map(fn (EquipmentCondition $condition): array => ['value' => $condition->value, 'label' => $condition->label()])
                 ->values(),
-            'canManage' => $user->can(EquipmentIssuePolicy::MANAGE) && $user->managesStation($station),
+            'canManage' => $canManage,
+            // The members a work order can be assigned to: only for the people who may assign.
+            'members' => fn () => $canManage
+                ? AssignEquipmentIssue::assignableMembers($station)->map(fn (User $member): array => ['id' => $member->id, 'name' => $member->name])->values()
+                : [],
             'canManagePlans' => $canManagePlans,
         ]);
     }
@@ -115,7 +120,7 @@ class MaintenanceController extends Controller
         $months = IndexMaintenanceRequest::PERIODS[$period];
 
         $history = $station->equipmentIssues();
-        $history->where('status', EquipmentIssueStatus::Resolved)->whereIn('type', self::WORK_TYPES);
+        $history->where('status', EquipmentIssueStatus::Resolved)->whereIn('type', EquipmentIssueType::maintenanceWork());
 
         if ($months !== null) {
             $history->where('resolved_at', '>=', CarbonImmutable::now($station->timezone)->subMonthsNoOverflow($months)->startOfDay()->utc());

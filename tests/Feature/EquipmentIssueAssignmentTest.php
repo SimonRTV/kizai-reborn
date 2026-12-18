@@ -83,6 +83,44 @@ class EquipmentIssueAssignmentTest extends TestCase
         $this->assertSame(0, $this->issue->assignees()->count());
     }
 
+    public function test_assigning_maintenance_work_uses_the_maintenance_wording(): void
+    {
+        $this->issue->update(['type' => 'maintenance']);
+        $preventive = EquipmentIssue::factory()->for($this->station)->create([
+            'equipment_item_id' => EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'VAN-2', 'name' => 'Fourgon'])->id,
+            'opened_by_id' => $this->manager->id,
+            'type' => 'preventive',
+        ]);
+
+        $this->actingAs($this->manager)
+            ->put(route('issues.assignees.update', $this->issue), ['assignee_ids' => [$this->technician->id]])
+            ->assertSessionHasNoErrors()
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Responsables de la maintenance mis à jour.']);
+        $this->put(route('issues.assignees.update', $preventive), ['assignee_ids' => [$this->colleague->id]])
+            ->assertSessionHasNoErrors();
+
+        $notification = $this->notificationsFor($this->technician)->sole();
+        $this->assertSame('Maintenance assignée', $notification->data['title']);
+        $this->assertSame('[Studio Nord] Manon Responsable vous a assigné la maintenance de CAM-7 · Caméra.', $notification->data['body']);
+        $this->assertSame('/issues?assigned=me', $notification->data['action_path']);
+        $this->assertSame('equipment_issue_assigned', $notification->data['kind']);
+        $this->assertSame(
+            '[Studio Nord] Manon Responsable vous a assigné l’entretien préventif de VAN-2 · Fourgon.',
+            $this->notificationsFor($this->colleague)->sole()->data['body'],
+        );
+        $this->assertSame(
+            ['Responsables de la maintenance mis à jour pour CAM-7', 'Responsables de la maintenance mis à jour pour VAN-2'],
+            LedgerEntry::query()->where('event_type', LedgerEventType::IssueUpdated)->orderBy('id')->pluck('summary')->all(),
+        );
+
+        $this->put(route('issues.assignees.update', $this->issue), ['assignee_ids' => []])
+            ->assertInertiaFlash('toast', ['type' => 'success', 'message' => 'Maintenance sans responsable.']);
+
+        $this->issue->update(['status' => 'resolved', 'resolved_at' => now()]);
+        $this->put(route('issues.assignees.update', $this->issue), ['assignee_ids' => [$this->technician->id]])
+            ->assertSessionHasErrors(['assignee_ids' => 'Seule une maintenance en cours peut être assignée.']);
+    }
+
     public function test_the_issue_queue_shows_assignees_and_filters_my_issues(): void
     {
         EquipmentIssue::factory()->for($this->station)->create([

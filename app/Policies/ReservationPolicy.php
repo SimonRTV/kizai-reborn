@@ -37,7 +37,7 @@ class ReservationPolicy
 
     /** @var array<string, string> */
     public const PERMISSION_DESCRIPTIONS = [
-        self::VIEW => 'Consulter les réservations qui vous concernent, celles des productions sur lesquelles vous travaillez ou celles de la station gérée.',
+        self::VIEW => 'Consulter les réservations qui vous concernent, celles des productions sur lesquelles vous travaillez ou toutes celles de la station pour ses responsables et techniciens.',
         self::CREATE => 'Créer, modifier et annuler ses demandes de réservation.',
         self::APPROVE => 'Approuver ou refuser les réservations.',
         self::HANDOFF => 'Préparer et remettre le matériel réservé.',
@@ -58,7 +58,7 @@ class ReservationPolicy
     public function view(User $user, Reservation $reservation): bool
     {
         return $user->can(self::VIEW)
-            && ($this->concernsOrManages($user, $reservation) || $this->worksOnProductionOf($user, $reservation));
+            && ($this->concernsOrOperates($user, $reservation) || $this->worksOnProductionOf($user, $reservation));
     }
 
     public function create(User $user): bool
@@ -144,8 +144,8 @@ class ReservationPolicy
     public function returnEquipment(User $user, Reservation $reservation): bool
     {
         return $user->can(self::RETURN)
-            && $this->concernsOrManages($user, $reservation)
-            && ($user->managesStation($reservation->station)
+            && $this->concernsOrOperates($user, $reservation)
+            && ($user->operatesStation($reservation->station)
                 || ($reservation->responsible_user_id === $user->id && $user->canSelfServiceFor($reservation->station)));
     }
 
@@ -153,7 +153,7 @@ class ReservationPolicy
     {
         return $user->can(self::INSPECT_RETURNS)
             && $user->current_station_id === $reservation->station_id
-            && $user->managesStation($reservation->station);
+            && $user->operatesStation($reservation->station);
     }
 
     public function useQrCheckout(User $user): bool
@@ -173,6 +173,15 @@ class ReservationPolicy
     /**
      * Station member who works on the production the reservation belongs to (viewing only).
      */
+    /**
+     * The equipment desk (managers and technicians) sees and handles every reservation of its station.
+     */
+    private function concernsOrOperates(User $user, Reservation $reservation): bool
+    {
+        return $user->current_station_id === $reservation->station_id
+            && ($user->operatesStation($reservation->station) || $reservation->concerns($user));
+    }
+
     private function worksOnProductionOf(User $user, Reservation $reservation): bool
     {
         $production = $reservation->production;
@@ -186,8 +195,8 @@ class ReservationPolicy
 
     private function canHandOff(User $user, Reservation $reservation): bool
     {
-        return $this->concernsOrManages($user, $reservation)
-            && ($user->managesStation($reservation->station)
+        return $this->concernsOrOperates($user, $reservation)
+            && ($user->operatesStation($reservation->station)
                 || ($reservation->handoff_mode === HandoffMode::SelfService
                     && $reservation->responsible_user_id === $user->id
                     && $user->canSelfServiceFor($reservation->station)));

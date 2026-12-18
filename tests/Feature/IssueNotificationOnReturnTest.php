@@ -30,7 +30,7 @@ class IssueNotificationOnReturnTest extends TestCase
     {
         $station = $this->createStation(['name' => 'Studio Lausanne', 'self_return_requires_inspection' => false]);
         $manager = $this->createStationMember($station, 'manager');
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $borrower = $this->createStationMember($station, 'member', canSelfService: true);
         $member = $this->createStationMember($station);
         $location = Location::factory()->for($station)->create();

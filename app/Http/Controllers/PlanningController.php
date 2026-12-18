@@ -31,7 +31,7 @@ class PlanningController extends Controller
             'groups' => $groups,
             'categories' => $station->equipmentCategories()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
             'locations' => $station->locations()->where('is_active', true)->orderBy('name')->get(['id', 'name']),
-            'canManage' => $user->managesStation($station),
+            'canManage' => $user->operatesStation($station),
             'canCreate' => $user->can('create', Reservation::class),
         ]);
     }

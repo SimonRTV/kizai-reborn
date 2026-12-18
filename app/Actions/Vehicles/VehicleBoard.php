@@ -51,7 +51,7 @@ class VehicleBoard
             return [];
         }
 
-        $canManage = $viewer->managesStation($station);
+        $canManage = $viewer->operatesStation($station);
         $vehicles->loadMissing(['kit.equipmentItems', 'kit.vehicle:id,kit_id,equipment_item_id,plate']);
         $leftOutByKit = $this->loadouts->blockedNowByKit($station, $vehicles->pluck('kit')->filter(fn (?Kit $kit): bool => $kit !== null && $kit->archived_at === null));
         $chassisIds = $vehicles->pluck('equipment_item_id')->all();

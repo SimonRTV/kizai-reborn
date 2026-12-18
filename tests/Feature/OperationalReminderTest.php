@@ -51,7 +51,7 @@ class OperationalReminderTest extends TestCase
         $station = $this->createStation(['name' => 'Studio Lausanne', 'timezone' => 'UTC']);
         $member = $this->createStationMember($station);
         $manager = $this->createStationMember($station, 'manager');
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
 
         $dueSoon = $this->withLine(Reservation::factory()->for($station)->create([
             'title' => 'Interview extérieur',
@@ -152,7 +152,7 @@ class OperationalReminderTest extends TestCase
         $station = $this->createStation(['timezone' => 'UTC']);
         $member = $this->createStationMember($station);
         $manager = $this->createStationMember($station, 'manager');
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $member->forceFill(['notification_preferences' => ['operations' => true]])->save();
         $manager->forceFill(['notification_preferences' => ['operations' => true]])->save();
         $this->withLine(Reservation::factory()->for($station)->create([
@@ -168,10 +168,10 @@ class OperationalReminderTest extends TestCase
         $this->assertCount(1, $this->notificationsOf($member));
         $this->assertCount(1, $this->notificationsOf($manager));
         $this->assertCount(1, $this->notificationsOf($owner));
-        $this->assertSame(['member' => 1, 'manager' => 1, 'owner' => 0], [
+        $this->assertSame(['member' => 1, 'manager' => 1, 'other manager' => 0], [
             'member' => $this->queuedInboxEmails($member),
             'manager' => $this->queuedInboxEmails($manager),
-            'owner' => $this->queuedInboxEmails($owner),
+            'other manager' => $this->queuedInboxEmails($owner),
         ]);
     }
 
@@ -445,7 +445,7 @@ class OperationalReminderTest extends TestCase
 
         $station = $this->createStation(['timezone' => 'UTC']);
         $manager = $this->createStationMember($station, 'manager');
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $disabledManager = $this->createStationMember($station, 'manager', userAttributes: ['disabled_at' => now()]);
         $member = $this->createStationMember($station);
         $overdue = $this->withLine(Reservation::factory()->for($station)->create([
@@ -479,7 +479,7 @@ class OperationalReminderTest extends TestCase
 
         $station = $this->createStation(['timezone' => 'UTC']);
         $manager = $this->createStationMember($station, 'manager');
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         Reservation::factory()->for($station)->create(['status' => 'approved']);
         EquipmentIssue::factory()->for($station)->create(['status' => 'resolved']);
 

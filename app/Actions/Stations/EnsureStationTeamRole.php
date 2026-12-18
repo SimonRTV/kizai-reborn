@@ -22,7 +22,7 @@ use Spatie\Permission\PermissionRegistrar;
 /**
  * Create the baseline station team role and grant it every material permission.
  *
- * Station membership (owner, manager, member) still decides what a holder may do inside a station.
+ * Station membership (manager, technician, member) still decides what a holder may do inside a station.
  */
 class EnsureStationTeamRole
 {

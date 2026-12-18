@@ -112,13 +112,13 @@ const props = defineProps<{
         capabilities: {
             can_auto_approve: boolean;
             can_self_service: boolean;
-            is_owner: boolean;
+            can_manage: boolean;
         };
         metrics: Partial<Record<MetricKey, number>>;
     };
     memberWorkspace: MemberWorkspace | null;
     managementWorkspace: ManagementWorkspace | null;
-    ownerSummary: {
+    managerSummary: {
         members: number;
         managers: number;
         pending_invitations: number;
@@ -157,7 +157,7 @@ const page = usePage();
 const can = computed(() => page.props.auth.can);
 
 const roleLabels: Record<MembershipRole, string> = {
-    owner: 'Propriétaire',
+    technician: 'Technicien',
     manager: 'Responsable',
     member: 'Membre',
 };
@@ -1301,7 +1301,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
             </section>
 
             <section
-                v-if="dashboard.capabilities.is_owner && ownerSummary"
+                v-if="dashboard.capabilities.can_manage && managerSummary"
                 class="bg-card rounded-xl border p-5 shadow-sm"
             >
                 <div
@@ -1350,14 +1350,14 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                     <div class="bg-muted/60 rounded-lg p-4">
                         <UsersRound class="text-primary size-4" />
                         <p class="mt-3 text-2xl font-semibold tabular-nums">
-                            {{ ownerSummary.members }}
+                            {{ managerSummary.members }}
                         </p>
                         <p class="text-muted-foreground text-xs">Membres</p>
                     </div>
                     <div class="bg-muted/60 rounded-lg p-4">
                         <ShieldCheck class="text-primary size-4" />
                         <p class="mt-3 text-2xl font-semibold tabular-nums">
-                            {{ ownerSummary.managers }}
+                            {{ managerSummary.managers }}
                         </p>
                         <p class="text-muted-foreground text-xs">
                             Responsables
@@ -1366,7 +1366,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                     <div class="bg-muted/60 rounded-lg p-4">
                         <Clock3 class="text-primary size-4" />
                         <p class="mt-3 text-2xl font-semibold tabular-nums">
-                            {{ ownerSummary.pending_invitations }}
+                            {{ managerSummary.pending_invitations }}
                         </p>
                         <p class="text-muted-foreground text-xs">
                             Invitations en attente
@@ -1375,7 +1375,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                     <div class="bg-muted/60 rounded-lg p-4">
                         <MapPin class="text-primary size-4" />
                         <p class="mt-3 text-2xl font-semibold tabular-nums">
-                            {{ ownerSummary.active_locations }}
+                            {{ managerSummary.active_locations }}
                         </p>
                         <p class="text-muted-foreground text-xs">
                             Emplacements actifs
@@ -1396,12 +1396,12 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             <span
                                 class="text-3xl font-semibold tabular-nums"
                                 :class="
-                                    ownerSummary.availability_percent < 70
+                                    managerSummary.availability_percent < 70
                                         ? 'text-kizai-terracotta'
                                         : 'text-primary'
                                 "
                             >
-                                {{ ownerSummary.availability_percent }}%
+                                {{ managerSummary.availability_percent }}%
                             </span>
                         </div>
                         <div
@@ -1410,13 +1410,14 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             <div
                                 class="bg-primary h-full rounded-full transition-all"
                                 :style="{
-                                    width: `${ownerSummary.availability_percent}%`,
+                                    width: `${managerSummary.availability_percent}%`,
                                 }"
                             ></div>
                         </div>
                         <p class="text-muted-foreground mt-3 text-xs">
-                            {{ ownerSummary.available_equipment }} disponible(s)
-                            sur {{ ownerSummary.active_equipment }} élément(s)
+                            {{ managerSummary.available_equipment }}
+                            disponible(s) sur
+                            {{ managerSummary.active_equipment }} élément(s)
                             actif(s)
                         </p>
                     </article>
@@ -1436,16 +1437,16 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                         </div>
                         <div
                             v-if="
-                                ownerSummary.stale_approvals ||
-                                ownerSummary.aging_issues ||
-                                ownerSummary.equipment_without_category ||
-                                ownerSummary.equipment_without_location ||
-                                ownerSummary.expired_invitations
+                                managerSummary.stale_approvals ||
+                                managerSummary.aging_issues ||
+                                managerSummary.equipment_without_category ||
+                                managerSummary.equipment_without_location ||
+                                managerSummary.expired_invitations
                             "
                             class="mt-4 grid gap-2 text-sm"
                         >
                             <Link
-                                v-if="ownerSummary.stale_approvals"
+                                v-if="managerSummary.stale_approvals"
                                 :href="
                                     reservationsIndex({
                                         query: {
@@ -1461,11 +1462,11 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                                     h</span
                                 >
                                 <strong>{{
-                                    ownerSummary.stale_approvals
+                                    managerSummary.stale_approvals
                                 }}</strong>
                             </Link>
                             <Link
-                                v-if="ownerSummary.aging_issues"
+                                v-if="managerSummary.aging_issues"
                                 :href="
                                     issuesIndex({ query: { status: 'open' } })
                                 "
@@ -1475,10 +1476,12 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                                     >Incidents ouverts depuis plus de 7
                                     jours</span
                                 >
-                                <strong>{{ ownerSummary.aging_issues }}</strong>
+                                <strong>{{
+                                    managerSummary.aging_issues
+                                }}</strong>
                             </Link>
                             <Link
-                                v-if="ownerSummary.equipment_without_category"
+                                v-if="managerSummary.equipment_without_category"
                                 :href="
                                     equipmentIndex({
                                         query: {
@@ -1491,11 +1494,11 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             >
                                 <span>Matériels actifs sans catégorie</span>
                                 <strong>{{
-                                    ownerSummary.equipment_without_category
+                                    managerSummary.equipment_without_category
                                 }}</strong>
                             </Link>
                             <Link
-                                v-if="ownerSummary.equipment_without_location"
+                                v-if="managerSummary.equipment_without_location"
                                 :href="
                                     equipmentIndex({
                                         query: {
@@ -1508,17 +1511,17 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             >
                                 <span>Matériels actifs sans emplacement</span>
                                 <strong>{{
-                                    ownerSummary.equipment_without_location
+                                    managerSummary.equipment_without_location
                                 }}</strong>
                             </Link>
                             <Link
-                                v-if="ownerSummary.expired_invitations"
+                                v-if="managerSummary.expired_invitations"
                                 :href="stationEdit()"
                                 class="bg-muted/60 hover:bg-muted flex justify-between gap-3 rounded-md px-3 py-2"
                             >
                                 <span>Invitations expirées à nettoyer</span>
                                 <strong>{{
-                                    ownerSummary.expired_invitations
+                                    managerSummary.expired_invitations
                                 }}</strong>
                             </Link>
                         </div>

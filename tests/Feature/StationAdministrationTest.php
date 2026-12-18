@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Actions\Stations\ArchiveStation;
-use App\Actions\Stations\AssignStationOwner;
-use App\Actions\Stations\EnsureStationOwnerContinuity;
+use App\Actions\Stations\AssignStationManager;
+use App\Actions\Stations\EnsureStationManagerContinuity;
 use App\Actions\Stations\RestoreStation;
 use App\Actions\Users\DeleteUser;
 use App\Http\Middleware\EnsureActiveStation;
@@ -63,7 +63,7 @@ class StationAdministrationTest extends TestCase
      */
     public static function stationRoles(): array
     {
-        return ['owner' => ['owner'], 'manager' => ['manager'], 'member' => ['member']];
+        return ['manager' => ['manager'], 'technician' => ['technician'], 'member' => ['member']];
     }
 
     #[DataProvider('stationRoles')]
@@ -102,7 +102,7 @@ class StationAdministrationTest extends TestCase
     public function test_the_station_team_role_never_grants_platform_oversight(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
 
         $this->assertTrue($owner->hasRole((string) config('stations.team_role')));
         $this->assertFalse($owner->can(StationPolicy::ADMINISTER));
@@ -122,7 +122,7 @@ class StationAdministrationTest extends TestCase
 
     public function test_the_navigation_ability_is_shared_from_the_server(): void
     {
-        $member = $this->createStationMember(role: 'owner');
+        $member = $this->createStationMember(role: 'manager');
 
         $this->actingAs($member)->get(route('dashboard'))
             ->assertInertia(fn (Assert $page) => $page->where('auth.can.administerStations', false));
@@ -134,18 +134,18 @@ class StationAdministrationTest extends TestCase
     public function test_an_administrator_without_membership_lists_every_station(): void
     {
         $healthy = $this->createStation(['name' => 'Régie Genève']);
-        $owner = $this->createStationMember($healthy, 'owner', userAttributes: ['name' => 'Alice Propriétaire']);
-        $this->createStationMember($healthy, 'manager');
+        $owner = $this->createStationMember($healthy, 'manager', userAttributes: ['name' => 'Alice Responsable']);
+        $this->createStationMember($healthy, 'technician');
         $this->createStationMember($healthy, 'member');
         EquipmentItem::factory()->for($healthy)->create();
         EquipmentItem::factory()->for($healthy)->checkedOut()->create();
 
-        $ownerless = $this->createStation(['name' => 'Studio Lausanne']);
-        $suspendedOwner = $this->createStationMember($ownerless, 'owner', userAttributes: [
+        $managerless = $this->createStation(['name' => 'Studio Lausanne']);
+        $suspendedOwner = $this->createStationMember($managerless, 'manager', userAttributes: [
             'name' => 'Bruno Suspendu',
             'disabled_at' => now(),
         ]);
-        $this->createStationMember($ownerless, 'member');
+        $this->createStationMember($managerless, 'member');
 
         $archived = $this->createStation(['name' => 'Ancien car', 'archived_at' => now()]);
 
@@ -160,23 +160,23 @@ class StationAdministrationTest extends TestCase
                 ->where('stations.0.name', 'Régie Genève')
                 ->where('stations.0.status', 'active')
                 ->where('stations.0.members_count', 3)
-                ->where('stations.0.owners_count', 1)
-                ->where('stations.0.active_owners_count', 1)
+                ->where('stations.0.managers_count', 1)
+                ->where('stations.0.active_managers_count', 1)
                 ->where('stations.0.equipment_count', 2)
                 ->where('stations.0.items_in_custody_count', 1)
-                ->where('stations.0.owners.0.id', $owner->id)
-                ->where('stations.0.owners.0.is_disabled', false)
-                ->where('stations.1.id', $ownerless->id)
-                ->where('stations.1.status', 'ownerless')
+                ->where('stations.0.managers.0.id', $owner->id)
+                ->where('stations.0.managers.0.is_disabled', false)
+                ->where('stations.1.id', $managerless->id)
+                ->where('stations.1.status', 'managerless')
                 ->where('stations.1.members_count', 2)
-                ->where('stations.1.owners_count', 1)
-                ->where('stations.1.active_owners_count', 0)
-                ->where('stations.1.owners.0.id', $suspendedOwner->id)
-                ->where('stations.1.owners.0.is_disabled', true)
+                ->where('stations.1.managers_count', 1)
+                ->where('stations.1.active_managers_count', 0)
+                ->where('stations.1.managers.0.id', $suspendedOwner->id)
+                ->where('stations.1.managers.0.is_disabled', true)
                 ->where('stations.2.id', $archived->id)
                 ->where('stations.2.status', 'archived')
                 ->where('stations.2.members_count', 0)
-                ->where('stations.2.owners', [])
+                ->where('stations.2.managers', [])
                 ->whereNot('stations.2.archived_at', null)
                 ->where('users', fn ($users): bool => collect($users)->pluck('id')->contains($owner->id)
                     && ! collect($users)->pluck('id')->contains($suspendedOwner->id)
@@ -184,10 +184,10 @@ class StationAdministrationTest extends TestCase
             );
     }
 
-    public function test_naming_a_non_member_owner_adds_the_membership_and_the_team_role(): void
+    public function test_naming_a_non_member_manager_adds_the_membership_and_the_team_role(): void
     {
         $station = $this->createStation(['name' => 'Studio Lausanne']);
-        $this->createStationMember($station, 'owner', userAttributes: ['disabled_at' => now()]);
+        $this->createStationMember($station, 'manager', userAttributes: ['disabled_at' => now()]);
         $administrator = $this->administrator();
         $newOwner = User::factory()->create(['name' => 'Chloé Relève']);
 
@@ -202,7 +202,7 @@ class StationAdministrationTest extends TestCase
         $newOwner->refresh();
         $membership = $newOwner->membershipFor($station);
 
-        $this->assertTrue($newOwner->ownsStation($station));
+        $this->assertTrue($newOwner->managesStation($station));
         $this->assertTrue((bool) $membership?->getAttribute('can_auto_approve'));
         $this->assertTrue((bool) $membership?->getAttribute('can_self_service'));
         $this->assertSame($station->id, $newOwner->current_station_id);
@@ -212,13 +212,13 @@ class StationAdministrationTest extends TestCase
         $this->assertDatabaseHas('user_management_events', [
             'user_id' => $newOwner->id,
             'actor_id' => $administrator->id,
-            'action' => 'station_owner_assigned',
-            'description' => 'Nommé propriétaire de la station « Studio Lausanne ».',
+            'action' => 'station_manager_assigned',
+            'description' => 'Nommé responsable de la station « Studio Lausanne ».',
         ]);
         $this->assertDatabaseHas('activities', [
             'subject_type' => 'stations',
             'subject_id' => (string) $station->id,
-            'event' => 'owner_assigned',
+            'event' => 'manager_assigned',
             'actor_id' => $administrator->id,
         ]);
 
@@ -229,7 +229,7 @@ class StationAdministrationTest extends TestCase
         $this->assertSame(route('station.edit', absolute: false), $notification->data['action_path']);
     }
 
-    public function test_naming_an_existing_member_owner_promotes_them_and_keeps_their_flags_and_active_station(): void
+    public function test_naming_an_existing_member_manager_promotes_them_and_keeps_their_flags_and_active_station(): void
     {
         $station = $this->createStation();
         $otherStation = $this->createStation();
@@ -244,7 +244,7 @@ class StationAdministrationTest extends TestCase
         $member->refresh();
         $membership = $member->membershipFor($station);
 
-        $this->assertSame('owner', $membership?->getAttribute('role'));
+        $this->assertSame('manager', $membership?->getAttribute('role'));
         $this->assertFalse((bool) $membership?->getAttribute('can_auto_approve'));
         $this->assertTrue((bool) $membership?->getAttribute('can_self_service'));
         $this->assertSame($otherStation->id, $member->current_station_id);
@@ -252,21 +252,21 @@ class StationAdministrationTest extends TestCase
         $this->assertSame('member', $member->membershipFor($otherStation)?->getAttribute('role'));
     }
 
-    public function test_naming_an_owner_again_changes_nothing_and_records_nothing(): void
+    public function test_naming_an_manager_again_changes_nothing_and_records_nothing(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
 
         $this->actingAs($this->administrator())
             ->post(route('stations.admin.owner', $station), ['user_id' => $owner->id])
             ->assertSessionHasNoErrors();
 
-        $this->assertTrue($owner->ownsStation($station));
-        $this->assertDatabaseMissing('user_management_events', ['action' => 'station_owner_assigned']);
+        $this->assertTrue($owner->managesStation($station));
+        $this->assertDatabaseMissing('user_management_events', ['action' => 'station_manager_assigned']);
         $this->assertSame(0, $owner->notifications()->count());
     }
 
-    public function test_an_administrator_naming_themself_owner_is_not_notified(): void
+    public function test_an_administrator_naming_themself_manager_is_not_notified(): void
     {
         $station = $this->createStation();
         $administrator = $this->administrator();
@@ -275,11 +275,11 @@ class StationAdministrationTest extends TestCase
             ->post(route('stations.admin.owner', $station), ['user_id' => $administrator->id])
             ->assertSessionHasNoErrors();
 
-        $this->assertTrue($administrator->ownsStation($station));
+        $this->assertTrue($administrator->managesStation($station));
         $this->assertSame(0, $administrator->notifications()->count());
     }
 
-    public function test_owner_assignment_is_validated_in_french(): void
+    public function test_manager_assignment_is_validated_in_french(): void
     {
         $station = $this->createStation();
         $administrator = $this->administrator();
@@ -287,10 +287,10 @@ class StationAdministrationTest extends TestCase
 
         $this->actingAs($administrator)
             ->post(route('stations.admin.owner', $station), [])
-            ->assertSessionHasErrors(['user_id' => 'Choisissez le compte à nommer propriétaire.']);
+            ->assertSessionHasErrors(['user_id' => 'Choisissez le compte à nommer responsable.']);
         $this->actingAs($administrator)
             ->post(route('stations.admin.owner', $station), ['user_id' => 'alice@example.com'])
-            ->assertSessionHasErrors(['user_id' => 'Choisissez le compte à nommer propriétaire.']);
+            ->assertSessionHasErrors(['user_id' => 'Choisissez le compte à nommer responsable.']);
         $this->actingAs($administrator)
             ->post(route('stations.admin.owner', $station), ['user_id' => 999999])
             ->assertSessionHasErrors(['user_id' => 'Choisissez un compte actif.']);
@@ -301,14 +301,14 @@ class StationAdministrationTest extends TestCase
         $this->assertSame(0, $station->users()->count());
     }
 
-    public function test_an_archived_station_must_be_restored_before_naming_an_owner(): void
+    public function test_an_archived_station_must_be_restored_before_naming_an_manager(): void
     {
         $station = $this->createStation(['archived_at' => now()]);
         $user = User::factory()->create();
 
         $this->actingAs($this->administrator())
             ->post(route('stations.admin.owner', $station), ['user_id' => $user->id])
-            ->assertSessionHasErrors(['user_id' => 'Réactivez d’abord cette station avant de lui nommer un propriétaire.']);
+            ->assertSessionHasErrors(['user_id' => 'Réactivez d’abord cette station avant de lui nommer un responsable.']);
 
         $this->assertFalse($user->belongsToStation($station));
     }
@@ -316,7 +316,7 @@ class StationAdministrationTest extends TestCase
     public function test_an_administrator_archives_and_restores_a_station(): void
     {
         $station = $this->createStation(['name' => 'Studio Lausanne']);
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         EquipmentItem::factory()->for($station)->create();
         // Equipment still out in another station never blocks this one.
         EquipmentItem::factory()->checkedOut()->create();
@@ -435,7 +435,7 @@ class StationAdministrationTest extends TestCase
     {
         $station = $this->createStation();
         $member = $this->createStationMember($station, 'member');
-        $this->createStationMember($station, 'owner');
+        $this->createStationMember($station, 'manager');
         Reservation::factory()->for($station)->draft()->create(['responsible_user_id' => $member->id]);
         app(ArchiveStation::class)->handle($station, $this->administrator());
 
@@ -477,11 +477,11 @@ class StationAdministrationTest extends TestCase
     public function test_the_actions_authorize_their_actor(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $colleague = User::factory()->create();
 
         foreach ([
-            fn () => app(AssignStationOwner::class)->handle($station, $owner, $colleague),
+            fn () => app(AssignStationManager::class)->handle($station, $owner, $colleague),
             fn () => app(ArchiveStation::class)->handle($station, $owner),
             fn () => app(RestoreStation::class)->handle($station, $owner),
         ] as $action) {
@@ -497,25 +497,25 @@ class StationAdministrationTest extends TestCase
         $this->assertNull(Station::query()->findOrFail($station->id)->archived_at);
     }
 
-    public function test_a_suspended_account_cannot_be_named_owner_through_the_action(): void
+    public function test_a_suspended_account_cannot_be_named_manager_through_the_action(): void
     {
         $station = $this->createStation();
         $suspended = User::factory()->create(['disabled_at' => now()]);
 
-        $this->expectExceptionMessage('Ce compte est suspendu : réactivez-le avant de le nommer propriétaire.');
+        $this->expectExceptionMessage('Ce compte est suspendu : réactivez-le avant de le nommer responsable.');
 
-        app(AssignStationOwner::class)->handle($station, $this->administrator(), $suspended);
+        app(AssignStationManager::class)->handle($station, $this->administrator(), $suspended);
     }
 
-    public function test_the_repaired_station_lets_its_previous_only_owner_be_suspended(): void
+    public function test_the_repaired_station_lets_its_previous_only_manager_be_suspended(): void
     {
         $station = $this->createStation();
-        $departing = $this->createStationMember($station, 'owner');
+        $departing = $this->createStationMember($station, 'manager');
         $this->createStationMember($station, 'member');
         $successor = User::factory()->create();
 
-        app(AssignStationOwner::class)->handle($station, $this->administrator(), $successor);
+        app(AssignStationManager::class)->handle($station, $this->administrator(), $successor);
 
-        $this->assertNull(app(EnsureStationOwnerContinuity::class)->stationRelyingOn($departing));
+        $this->assertNull(app(EnsureStationManagerContinuity::class)->stationRelyingOn($departing));
     }
 }

@@ -8,7 +8,6 @@ use App\Actions\Stations\InviteStationMember;
 use App\Actions\Stations\RemoveStationMember;
 use App\Actions\Stations\SwitchStation;
 use App\Actions\Stations\UpdateStationMember;
-use App\Enums\MembershipRole;
 use App\Http\Requests\Stations\StoreStationRequest;
 use App\Http\Requests\Stations\UpdateStationMemberRequest;
 use App\Http\Requests\Stations\UpdateStationRequest;
@@ -58,10 +57,9 @@ class StationController extends Controller
 
         /** @var User $actor */
         $actor = $request->user();
-        $actorOwnsStation = $actor->ownsStation($station);
         $canUpdateStation = $actor->can('update', $station);
 
-        $members = $station->users()->orderBy('name')->get()->map(function (User $user) use ($actorOwnsStation): array {
+        $members = $station->users()->orderBy('name')->get()->map(function (User $user): array {
             $membership = $user->getRelation('pivot');
             $role = (string) $membership->getAttribute('role');
 
@@ -72,7 +70,7 @@ class StationController extends Controller
                 'role' => $role,
                 'can_auto_approve' => (bool) $membership->getAttribute('can_auto_approve'),
                 'can_self_service' => (bool) $membership->getAttribute('can_self_service'),
-                'can_manage' => $actorOwnsStation || $role === 'member',
+                'can_manage' => true,
             ];
         })->values();
 
@@ -93,7 +91,7 @@ class StationController extends Controller
                     'can_self_service' => $invitation->can_self_service,
                     'expires_at' => $invitation->expires_at->toIso8601String(),
                     'is_expired' => ! $invitation->expires_at->isFuture(),
-                    'can_resend' => $actorOwnsStation || $invitation->role === MembershipRole::Member,
+                    'can_resend' => true,
                 ])
                 ->values(),
             'invitationExpiryDays' => InviteStationMember::expiryDays(),

@@ -18,7 +18,7 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
     Route::get('stations/administration', [StationAdministrationController::class, 'index'])
         ->name('stations.admin.index')
         ->withHead(title: 'Administration des stations');
-    Route::post('stations/administration/{station}/owner', [StationAdministrationController::class, 'assignOwner'])
+    Route::post('stations/administration/{station}/owner', [StationAdministrationController::class, 'assignManager'])
         ->whereNumber('station')
         ->name('stations.admin.owner');
     Route::post('stations/administration/{station}/archive', [StationAdministrationController::class, 'archive'])

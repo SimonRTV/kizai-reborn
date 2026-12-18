@@ -38,11 +38,11 @@ class MaintenancePlanPolicyTest extends TestCase
      */
     public static function stationRoles(): array
     {
-        return ['member' => ['member', false], 'manager' => ['manager', true], 'owner' => ['owner', true]];
+        return ['member' => ['member', false], 'technician' => ['technician', true], 'manager' => ['manager', true]];
     }
 
     #[DataProvider('stationRoles')]
-    public function test_members_view_plans_and_only_managers_write_them(string $role, bool $canWrite): void
+    public function test_members_view_plans_and_only_the_equipment_desk_writes_them(string $role, bool $canWrite): void
     {
         $user = $this->createStationMember($this->station, $role);
         $plan = MaintenancePlan::factory()->for($this->station)->create();
@@ -67,7 +67,7 @@ class MaintenancePlanPolicyTest extends TestCase
 
     public function test_writing_needs_the_manage_permission(): void
     {
-        $owner = $this->createStationMember($this->station, 'owner');
+        $owner = $this->createStationMember($this->station, 'manager');
         $plan = MaintenancePlan::factory()->for($this->station)->create();
         $this->revokeMaterialPermission($owner, MaintenancePlanPolicy::MANAGE);
 
@@ -88,9 +88,9 @@ class MaintenancePlanPolicyTest extends TestCase
 
     public function test_plans_of_another_station_are_out_of_reach(): void
     {
-        $owner = $this->createStationMember($this->station, 'owner');
+        $owner = $this->createStationMember($this->station, 'manager');
         $foreignStation = $this->createStation();
-        $this->attachToStation($owner, $foreignStation, 'owner');
+        $this->attachToStation($owner, $foreignStation, 'manager');
         $foreign = MaintenancePlan::factory()->for($foreignStation)->create();
 
         $this->assertFalse($owner->can('view', $foreign));
@@ -101,7 +101,7 @@ class MaintenancePlanPolicyTest extends TestCase
     public function test_administrators_without_membership_get_no_bypass(): void
     {
         $plan = MaintenancePlan::factory()->for($this->station)->create();
-        $administrator = $this->createStationMember(role: 'owner', withTeamRole: false);
+        $administrator = $this->createStationMember(role: 'manager', withTeamRole: false);
         $administrator->assignRole(Role::findByName(RolePolicy::ADMINISTRATOR_ROLE, 'web'));
 
         $this->assertTrue($administrator->can(MaintenancePlanPolicy::MANAGE));

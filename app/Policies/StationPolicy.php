@@ -20,7 +20,7 @@ class StationPolicy
     public const PERMISSION_DESCRIPTIONS = [
         self::CREATE => 'Créer un nouvel espace de station.',
         self::MANAGE => 'Administrer les paramètres, membres et invitations d’une station.',
-        self::ADMINISTER => 'Superviser toutes les stations (nommer un propriétaire, archiver, réactiver) et créer une station supplémentaire sans en posséder une (réservé à l’administration).',
+        self::ADMINISTER => 'Superviser toutes les stations (nommer un responsable, archiver, réactiver) et créer une station supplémentaire sans en gérer une (réservé à l’administration).',
     ];
 
     /** @var list<string> */
@@ -34,7 +34,7 @@ class StationPolicy
     public const ADMINISTRATION_PERMISSIONS = [self::ADMINISTER];
 
     /**
-     * Owners of the active station may create another station; a user without a station only creates the very first one.
+     * Managers of the active station may create another station; a user without a station only creates the very first one.
      *
      * Once a station exists, station-less users join it through an invitation (or automatic membership) instead of
      * opening a parallel workspace. Members whose stations are all archived wait for a restore rather than opening a
@@ -53,7 +53,7 @@ class StationPolicy
         $station = $user->resolveCurrentStation();
 
         if ($station !== null) {
-            return $user->ownsStation($station);
+            return $user->managesStation($station);
         }
 
         if ($user->stations()->exists()) {
@@ -64,7 +64,7 @@ class StationPolicy
     }
 
     /**
-     * Platform oversight of every station (list, name an owner, archive, restore) without being a member.
+     * Platform oversight of every station (list, name a manager, archive, restore) without being a member.
      */
     public function administer(User $user): bool
     {
@@ -81,7 +81,7 @@ class StationPolicy
 
     public function update(User $user, Station $station): bool
     {
-        return $user->can(self::MANAGE) && $user->ownsStation($station);
+        return $user->can(self::MANAGE) && $user->managesStation($station);
     }
 
     public function manageMembers(User $user, Station $station): bool
@@ -90,17 +90,10 @@ class StationPolicy
     }
 
     /**
-     * Owners manage everyone; managers only manage plain members.
+     * Managers manage every member of their station, other managers included.
      */
     public function manageMember(User $user, Station $station, User $member): bool
     {
-        if (! $this->manageMembers($user, $station)) {
-            return false;
-        }
-
-        $memberRole = $member->membershipFor($station)?->getAttribute('role');
-
-        return $memberRole !== null
-            && ($user->ownsStation($station) || $memberRole === 'member');
+        return $this->manageMembers($user, $station) && $member->belongsToStation($station);
     }
 }

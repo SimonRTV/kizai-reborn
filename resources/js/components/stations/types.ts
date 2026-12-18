@@ -42,8 +42,8 @@ export type LocationTypeOption = {
 };
 
 export const membershipRoleLabels: Record<MembershipRole, string> = {
-    owner: 'Propriétaire',
     manager: 'Responsable',
+    technician: 'Technicien',
     member: 'Membre',
 };
 

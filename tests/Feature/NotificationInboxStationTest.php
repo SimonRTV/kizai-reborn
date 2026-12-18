@@ -34,7 +34,7 @@ class NotificationInboxStationTest extends TestCase
     {
         $station = $this->createStation();
         $manager = $this->createStationMember($station, 'manager');
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $borrower = $this->createStationMember($station, 'member', canSelfService: true);
         $reservation = Reservation::factory()->for($station)->create([
             'requested_by_id' => $borrower->id,
@@ -180,7 +180,7 @@ class NotificationInboxStationTest extends TestCase
     {
         $station = $this->createStation();
         $manager = $this->createStationMember($station, 'manager');
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $ownerNotification = $this->notify($owner, $station, '/dashboard');
 
         $this->actingAs($manager)

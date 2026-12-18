@@ -15,6 +15,7 @@ import { index as maintenanceIndex } from '@/actions/App/Http/Controllers/Mainte
 import { EmptyState, PageHeader } from '@/components/application';
 import ConditionReportHistory from '@/components/condition-reports/ConditionReportHistory.vue';
 import AssignIssueDialog from '@/components/issues/AssignIssueDialog.vue';
+import IssueAssignees from '@/components/issues/IssueAssignees.vue';
 import IssueDetailsDialog from '@/components/issues/IssueDetailsDialog.vue';
 import IssueResolutionForm from '@/components/issues/IssueResolutionForm.vue';
 import ReturnToServiceDialog from '@/components/issues/ReturnToServiceDialog.vue';
@@ -395,19 +396,7 @@ function isOutOfService(equipment: IssueEquipment): boolean {
                     </div>
                 </div>
 
-                <p
-                    v-if="issue.assignees.length"
-                    class="mt-3 flex flex-wrap items-center gap-1.5 text-sm"
-                >
-                    <UserRound
-                        class="text-muted-foreground size-4"
-                        aria-hidden="true"
-                    />
-                    <span class="text-muted-foreground">Responsables :</span>
-                    <span class="font-medium">{{
-                        issue.assignees.map((user) => user.name).join(', ')
-                    }}</span>
-                </p>
+                <IssueAssignees :assignees="issue.assignees" class="mt-3" />
 
                 <div v-if="issue.condition_report" class="mt-4">
                     <ConditionReportHistory
@@ -430,6 +419,10 @@ function isOutOfService(equipment: IssueEquipment): boolean {
                     <div class="flex flex-wrap gap-2">
                         <AssignIssueDialog
                             :issue="issue"
+                            :work-order="
+                                issue.type === 'maintenance' ||
+                                issue.type === 'preventive'
+                            "
                             :members="members"
                             :equipment-label="`${issue.equipment_item.asset_tag} · ${issue.equipment_item.name}`"
                         />

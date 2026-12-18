@@ -44,7 +44,7 @@ class OpenDueMaintenanceTest extends TestCase
 
         $this->station = $this->createStation(['name' => 'Studio Nord', 'timezone' => 'UTC']);
         $this->manager = $this->createStationMember($this->station, 'manager');
-        $this->owner = $this->createStationMember($this->station, 'owner');
+        $this->owner = $this->createStationMember($this->station, 'manager');
     }
 
     protected function tearDown(): void

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Actions\Issues\AssignEquipmentIssue;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\EquipmentCategory;
 use App\Models\EquipmentIssue;
@@ -13,6 +14,7 @@ use App\Models\Vehicle;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Support\Header;
@@ -621,6 +623,7 @@ class MaintenancePageTest extends TestCase
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
                 ->where('canManage', false)
+                ->where('members', [])
                 ->where('canManagePlans', true)
                 ->etc());
 
@@ -661,6 +664,107 @@ class MaintenancePageTest extends TestCase
                 ->etc());
     }
 
+    public function test_work_orders_show_their_assignees_on_every_tab_and_managers_get_the_assignable_members(): void
+    {
+        $zoe = $this->createStationMember($this->station, userAttributes: ['name' => 'Zoé Technicienne']);
+        $alex = $this->createStationMember($this->station, userAttributes: ['name' => 'Alex Atelier']);
+        $this->manager->update(['name' => 'Manon Responsable']);
+        $plan = MaintenancePlan::factory()
+            ->forItem(EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'CAM-001']))
+            ->create(['next_due_on' => '2026-08-01']);
+        $todo = EquipmentIssue::factory()->for($this->station)->create([
+            'equipment_item_id' => $plan->equipment_item_id,
+            'maintenance_plan_id' => $plan->id,
+            'type' => 'preventive',
+            'scheduled_for' => '2026-08-01',
+        ]);
+        $unassigned = EquipmentIssue::factory()->for($this->station)->create([
+            'equipment_item_id' => EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'CAM-002'])->id,
+            'type' => 'preventive',
+            'scheduled_for' => '2026-08-05',
+        ]);
+        $inProgress = EquipmentIssue::factory()->for($this->station)->create([
+            'equipment_item_id' => EquipmentItem::factory()->for($this->station)->create(['lifecycle_status' => 'maintenance'])->id,
+            'type' => 'maintenance',
+        ]);
+        $done = EquipmentIssue::factory()->for($this->station)->create([
+            'equipment_item_id' => EquipmentItem::factory()->for($this->station)->create()->id,
+            'type' => 'maintenance',
+            'status' => 'resolved',
+            'resolved_at' => Carbon::parse('2026-08-09 10:00:00', 'UTC'),
+        ]);
+        $todo->assignees()->attach([$zoe->id, $alex->id], ['assigned_by_id' => $this->manager->id]);
+        $inProgress->assignees()->attach($zoe->id, ['assigned_by_id' => $this->manager->id]);
+        $done->assignees()->attach($alex->id, ['assigned_by_id' => $this->manager->id]);
+
+        $this->actingAs($this->manager)
+            ->get(route('maintenance.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('todo', 2)
+                ->where('todo.0.issue_id', $todo->id)
+                ->where('todo.0.assignees', [['id' => $alex->id, 'name' => 'Alex Atelier'], ['id' => $zoe->id, 'name' => 'Zoé Technicienne']])
+                ->where('todo.1.issue_id', $unassigned->id)
+                ->where('todo.1.assignees', [])
+                ->where('inProgress.0.issue.id', $inProgress->id)
+                ->where('inProgress.0.issue.assignees', [['id' => $zoe->id, 'name' => 'Zoé Technicienne']])
+                ->where('history.data.0.id', $done->id)
+                ->where('history.data.0.assignees', [['id' => $alex->id, 'name' => 'Alex Atelier']])
+                ->where('members', [
+                    ['id' => $alex->id, 'name' => 'Alex Atelier'],
+                    ['id' => $this->manager->id, 'name' => 'Manon Responsable'],
+                    ['id' => $zoe->id, 'name' => 'Zoé Technicienne'],
+                ])
+                ->etc());
+    }
+
+    public function test_the_in_progress_row_follows_the_started_work_order_and_lists_assignees_by_name(): void
+    {
+        $camera = EquipmentItem::factory()->for($this->station)->create(['lifecycle_status' => 'maintenance']);
+        $preventive = EquipmentIssue::factory()->for($this->station)->for($camera)->create([
+            'type' => 'preventive',
+            'opened_at' => Carbon::parse('2026-08-01 10:00:00', 'UTC'),
+        ]);
+        $repair = EquipmentIssue::factory()->for($this->station)->for($camera)->create([
+            'type' => 'damage',
+            'opened_at' => Carbon::parse('2026-08-05 10:00:00', 'UTC'),
+            'maintenance_started_at' => Carbon::parse('2026-08-06 10:00:00', 'UTC'),
+        ]);
+        $zoe = $this->createStationMember($this->station, userAttributes: ['name' => 'Zoé Martin']);
+        $emilie = $this->createStationMember($this->station, userAttributes: ['name' => 'Émilie Durand']);
+        $preventive->assignees()->attach($this->manager->id, ['assigned_by_id' => $this->manager->id]);
+        $repair->assignees()->attach([$zoe->id, $emilie->id], ['assigned_by_id' => $this->manager->id]);
+
+        $assignedInMemberOrder = AssignEquipmentIssue::assignableMembers($this->station, [$zoe->id, $emilie->id])->pluck('id')->all();
+
+        $this->actingAs($this->manager)
+            ->get(route('maintenance.index', ['tab' => 'in_progress']))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('inProgress', 1)
+                ->where('inProgress.0.issue.id', $repair->id)
+                // Same order as the members offered by the assign dialog (the database sorts both).
+                ->where('inProgress.0.issue.assignees', fn (Collection $assignees): bool => $assignees->pluck('id')->all() === $assignedInMemberOrder)
+                ->where('inProgress.0.open_issues_count', 2)
+                ->etc());
+    }
+
+    public function test_a_due_plan_without_a_work_order_has_nobody_to_assign(): void
+    {
+        MaintenancePlan::factory()
+            ->forCategory(EquipmentCategory::factory()->for($this->station)->create())
+            ->create(['next_due_on' => '2026-08-01']);
+
+        $this->actingAs($this->manager)
+            ->get(route('maintenance.index'))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('todo', 1)
+                ->where('todo.0.kind', 'plan')
+                ->where('todo.0.assignees', [])
+                ->etc());
+    }
+
     public function test_the_page_source_offers_the_four_tabs_and_links_to_the_issues(): void
     {
         $page = file_get_contents(resource_path('js/pages/maintenance/Index.vue'));
@@ -676,6 +780,8 @@ class MaintenancePageTest extends TestCase
             '<MaintenancePlanDialog',
             '<CompleteMaintenanceDialog',
             '<IssueDetailsDialog',
+            '<AssignIssueDialog',
+            '<IssueAssignees',
             '<StartMaintenanceDialog',
             ':issue-id="row.issue_id"',
             '<ReturnToServiceDialog',

@@ -105,7 +105,7 @@ class ReservationAvailabilityService
             ->filter(fn (EquipmentItem $equipment): bool => $availableIds->has($equipment->id))
             ->values();
         $reasonFor = fn (EquipmentItem $equipment): string => $this->unavailabilityReason($station, $equipment, $indivisible, $operationalBlockers, $conflicts, $startsAt, $endsAt);
-        $viewerCanManage = $viewer !== null && $viewer->managesStation($station);
+        $viewerCanManage = $viewer !== null && $viewer->operatesStation($station);
         $blockingSummaries = $conflicts
             ->mapWithKeys(fn (Reservation $conflict): array => [$conflict->id => $this->conflicts->blockingSummary($conflict, $viewer, $viewerCanManage)])
             ->all();

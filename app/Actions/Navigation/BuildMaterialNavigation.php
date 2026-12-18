@@ -64,12 +64,12 @@ class BuildMaterialNavigation
 
         $abilities ??= $this->abilities($user);
         $station = $user->currentStation;
-        $managesStation = $station instanceof Station
-            && $user->rememberingStationMemberships(fn (): bool => $user->managesStation($station));
+        $operatesStation = $station instanceof Station
+            && $user->rememberingStationMemberships(fn (): bool => $user->operatesStation($station));
 
         $definitions = [
             ['key' => 'checkout', 'ability' => 'checkout', 'title' => 'Scanner / sortir', 'route' => 'checkouts.create', 'parameters' => [], 'icon' => 'qr-code'],
-            $managesStation
+            $operatesStation
                 ? ['key' => 'reservations', 'ability' => 'viewReservations', 'title' => 'Réservations', 'route' => 'reservations.index', 'parameters' => [], 'icon' => 'calendar-days']
                 : ['key' => 'reservations', 'ability' => 'viewReservations', 'title' => 'Mes réservations', 'route' => 'reservations.index', 'parameters' => ['view' => 'list', 'scope' => 'mine'], 'icon' => 'calendar-days'],
             ['key' => 'planning', 'ability' => 'viewPlanning', 'title' => 'Planning', 'route' => 'planning.index', 'parameters' => [], 'icon' => 'chart-gantt'],

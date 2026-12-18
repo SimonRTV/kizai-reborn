@@ -74,6 +74,7 @@ class EquipmentMaintenanceSectionTest extends TestCase
             'scheduled_for' => '2026-08-01',
             'opened_at' => Carbon::parse('2026-07-18 08:00:00', 'UTC'),
         ]);
+        $preventive->assignees()->attach($this->manager->id, ['assigned_by_id' => $this->manager->id]);
         $damage = EquipmentIssue::factory()->for($this->station)->for($camera)->create([
             'type' => 'damage',
             'description' => 'Poignée fissurée',
@@ -121,7 +122,9 @@ class EquipmentMaintenanceSectionTest extends TestCase
                 ->where('maintenance.open_issues.0.type', 'preventive')
                 ->where('maintenance.open_issues.0.scheduled_for', '2026-08-01')
                 ->where('maintenance.open_issues.0.plan', ['id' => $itemPlan->id, 'name' => 'Nettoyage du capteur'])
+                ->where('maintenance.open_issues.0.assignees', [['id' => $this->manager->id, 'name' => $this->manager->name]])
                 ->where('maintenance.open_issues.1.id', $damage->id)
+                ->where('maintenance.open_issues.1.assignees', [])
                 ->where('maintenance.open_issues.1.description', 'Poignée fissurée')
                 ->where('maintenance.open_issues.1.vendor', 'Atelier Optique')
                 ->where('maintenance.open_issues.1.cost_cents', 9000)
@@ -129,6 +132,7 @@ class EquipmentMaintenanceSectionTest extends TestCase
                 ->has('maintenance.history', 5)
                 ->where('maintenance.history.0.id', $resolved->last()->id)
                 ->where('maintenance.history.0.resolution_notes', 'Réparé.')
+                ->where('maintenance.history.0.assignees', [])
                 ->where('maintenance.has_vehicle', false)
                 ->where('maintenance.odometer_km', null)
                 ->where('maintenance.can_plan', true)

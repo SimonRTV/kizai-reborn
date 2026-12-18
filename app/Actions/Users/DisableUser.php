@@ -2,7 +2,7 @@
 
 namespace App\Actions\Users;
 
-use App\Actions\Stations\EnsureStationOwnerContinuity;
+use App\Actions\Stations\EnsureStationManagerContinuity;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -13,11 +13,11 @@ class DisableUser
         private EnsureAdministratorContinuity $administratorContinuity,
         private RevokeUserSessions $revokeUserSessions,
         private RecordUserManagementEvent $recordEvent,
-        private EnsureStationOwnerContinuity $stationOwnerContinuity,
+        private EnsureStationManagerContinuity $stationManagerContinuity,
     ) {}
 
     /**
-     * Suspend the account, unless it is the last Administrator or the only active owner of a shared station.
+     * Suspend the account, unless it is the last Administrator or the only active manager of a shared station.
      */
     public function handle(User $user, ?User $actor = null): User
     {
@@ -32,11 +32,11 @@ class DisableUser
             }
 
             $this->administratorContinuity->disabling($lockedUser);
-            $station = $this->stationOwnerContinuity->stationRelyingOn($lockedUser);
+            $station = $this->stationManagerContinuity->stationRelyingOn($lockedUser);
 
             if ($station !== null) {
                 throw ValidationException::withMessages([
-                    'user' => "Ce compte est le seul propriétaire actif de la station « {$station->name} » : un autre propriétaire doit d’abord être nommé, dans les paramètres de la station ou par un administrateur dans Administration → Stations.",
+                    'user' => "Ce compte est le seul responsable actif de la station « {$station->name} » : un autre responsable doit d’abord être nommé, dans les paramètres de la station ou par un administrateur dans Administration → Stations.",
                 ]);
             }
 

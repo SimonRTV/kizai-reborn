@@ -61,7 +61,7 @@ class DescribeEquipmentUnavailability
 
     private function name(Reservation $holder, Station $station, User $viewer): string
     {
-        return $viewer->managesStation($station) || $holder->concerns($viewer)
+        return $viewer->operatesStation($station) || $holder->concerns($viewer)
             ? "la réservation « {$holder->title} »"
             : 'une autre réservation';
     }

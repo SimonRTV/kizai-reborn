@@ -38,7 +38,7 @@ class ProductionPolicyTest extends TestCase
      */
     public static function stationRoles(): array
     {
-        return ['member' => ['member'], 'manager' => ['manager'], 'owner' => ['owner']];
+        return ['member' => ['member'], 'technician' => ['technician'], 'manager' => ['manager']];
     }
 
     #[DataProvider('stationRoles')]
@@ -87,9 +87,9 @@ class ProductionPolicyTest extends TestCase
 
     public function test_productions_of_another_station_are_out_of_reach(): void
     {
-        $owner = $this->createStationMember($this->station, 'owner');
+        $owner = $this->createStationMember($this->station, 'manager');
         $foreignStation = $this->createStation();
-        $this->attachToStation($owner, $foreignStation, 'owner');
+        $this->attachToStation($owner, $foreignStation, 'manager');
         $foreign = Production::factory()->for($foreignStation)->create([
             'created_by_id' => $owner->id,
             'lead_user_id' => $owner->id,
@@ -115,7 +115,7 @@ class ProductionPolicyTest extends TestCase
      */
     public static function managingRoles(): array
     {
-        return ['manager' => ['manager'], 'owner' => ['owner']];
+        return ['manager' => ['manager']];
     }
 
     public function test_a_member_can_update_and_archive_only_the_productions_they_created_or_lead(): void
@@ -142,7 +142,7 @@ class ProductionPolicyTest extends TestCase
     public function test_administrators_without_membership_get_no_bypass(): void
     {
         $production = Production::factory()->for($this->station)->create();
-        $administrator = $this->createStationMember(role: 'owner', withTeamRole: false);
+        $administrator = $this->createStationMember(role: 'manager', withTeamRole: false);
         $administrator->assignRole(Role::findByName(RolePolicy::ADMINISTRATOR_ROLE, 'web'));
 
         $this->assertTrue($administrator->can(ProductionPolicy::MANAGE));

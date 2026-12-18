@@ -12,7 +12,7 @@ export type User = {
     [key: string]: unknown;
 };
 
-export type MembershipRole = 'owner' | 'manager' | 'member';
+export type MembershipRole = 'manager' | 'technician' | 'member';
 
 export type Station = {
     id: number;
@@ -32,7 +32,7 @@ export type StationMembership = {
     can_auto_approve: boolean;
     can_self_service: boolean;
     can_manage: boolean;
-    is_owner: boolean;
+    can_operate: boolean;
 };
 
 export type Auth = {

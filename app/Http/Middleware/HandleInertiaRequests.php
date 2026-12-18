@@ -7,6 +7,7 @@ use App\Actions\ApplicationSettings\FaviconSettings;
 use App\Actions\ApplicationSettings\FrontendAppearanceSettings;
 use App\Actions\ApplicationSettings\GeneralSettings;
 use App\Actions\Navigation\BuildMaterialNavigation;
+use App\Enums\MembershipRole;
 use App\Models\Activity;
 use App\Models\ApplicationSetting;
 use App\Models\Media;
@@ -197,7 +198,7 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * @return array{role: string, can_auto_approve: bool, can_self_service: bool, can_manage: bool, is_owner: bool}|null
+     * @return array{role: string, can_auto_approve: bool, can_self_service: bool, can_manage: bool, can_operate: bool}|null
      */
     private function membership(User $user): ?array
     {
@@ -208,14 +209,14 @@ class HandleInertiaRequests extends Middleware
             return null;
         }
 
-        $role = (string) $membership->getAttribute('role');
+        $role = MembershipRole::from((string) $membership->getAttribute('role'));
 
         return [
-            'role' => $role,
+            'role' => $role->value,
             'can_auto_approve' => (bool) $membership->getAttribute('can_auto_approve'),
             'can_self_service' => (bool) $membership->getAttribute('can_self_service'),
-            'can_manage' => in_array($role, ['owner', 'manager'], true),
-            'is_owner' => $role === 'owner',
+            'can_manage' => $role->canManageStation(),
+            'can_operate' => $role->canOperateStation(),
         ];
     }
 }

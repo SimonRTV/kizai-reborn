@@ -32,7 +32,7 @@ const content = computed<ErrorContent>(() => {
             eyebrow: 'Accès restreint',
             title: 'Vous n’avez pas l’autorisation d’ouvrir cette page.',
             description:
-                'Passez au bon espace de station ou demandez à un propriétaire de mettre à jour votre accès.',
+                'Passez au bon espace de station ou demandez à un responsable de mettre à jour votre accès.',
         },
         404: {
             eyebrow: 'Page introuvable',

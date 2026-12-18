@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MembershipRole;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -182,30 +183,38 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $currentStation;
     }
 
+    /**
+     * Managers run the station: approvals, catalogue, finances, members and settings.
+     */
     public function managesStation(Station $station): bool
     {
-        return in_array($this->membershipRoleFor($station), ['owner', 'manager'], true);
+        return $this->membershipRoleFor($station)?->canManageStation() ?? false;
     }
 
-    public function ownsStation(Station $station): bool
+    /**
+     * Managers and technicians run the equipment desk: handoffs, returns, maintenance and audits.
+     */
+    public function operatesStation(Station $station): bool
     {
-        return $this->membershipRoleFor($station) === 'owner';
+        return $this->membershipRoleFor($station)?->canOperateStation() ?? false;
     }
 
+    /**
+     * Managers always approve their own requests; technicians and members need the per-member flag.
+     */
     public function canAutoApproveFor(Station $station): bool
     {
-        $membership = $this->membershipFor($station);
-
-        return in_array($membership?->getAttribute('role'), ['owner', 'manager'], true)
-            || (bool) $membership?->getAttribute('can_auto_approve');
+        return $this->managesStation($station)
+            || (bool) $this->membershipFor($station)?->getAttribute('can_auto_approve');
     }
 
+    /**
+     * Managers and technicians always collect and return equipment themselves; members need the per-member flag.
+     */
     public function canSelfServiceFor(Station $station): bool
     {
-        $membership = $this->membershipFor($station);
-
-        return in_array($membership?->getAttribute('role'), ['owner', 'manager'], true)
-            || (bool) $membership?->getAttribute('can_self_service');
+        return $this->operatesStation($station)
+            || (bool) $this->membershipFor($station)?->getAttribute('can_self_service');
     }
 
     /**
@@ -216,11 +225,11 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
         return $this->disabled_at === null;
     }
 
-    private function membershipRoleFor(Station $station): ?string
+    private function membershipRoleFor(Station $station): ?MembershipRole
     {
         $role = $this->membershipFor($station)?->getAttribute('role');
 
-        return is_string($role) ? $role : null;
+        return is_string($role) ? MembershipRole::tryFrom($role) : null;
     }
 
     public static function normalizeEmail(string $email): string

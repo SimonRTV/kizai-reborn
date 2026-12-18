@@ -16,9 +16,10 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Name the members responsible for an open issue (the repair or its follow-up).
+ * Name the members responsible for an open issue (the repair or its follow-up) or for open maintenance work
+ * (the people who carry it out); the wording of the ledger and of the notification follows the type.
  *
- * The list replaces the previous one. Only active owners and managers of the issue's station can be assigned (the
+ * The list replaces the previous one. Only active members of the issue's station can be assigned (the
  * incident queue is theirs); the request
  * validates it and the action filters again under lock. Newly assigned members are notified (never the actor),
  * and every actual change is recorded in the ledger.
@@ -39,7 +40,9 @@ class AssignEquipmentIssue
             $issue = EquipmentIssue::query()->lockForUpdate()->findOrFail($issue->id);
 
             if ($issue->status !== EquipmentIssueStatus::Open) {
-                throw ValidationException::withMessages(['assignee_ids' => 'Seul un incident ouvert peut être assigné.']);
+                throw ValidationException::withMessages(['assignee_ids' => $issue->type->isMaintenanceWork()
+                    ? 'Seule une maintenance en cours peut être assignée.'
+                    : 'Seul un incident ouvert peut être assigné.']);
             }
 
             $memberIds = self::assignableMembers($issue->station, $userIds)
@@ -62,7 +65,9 @@ class AssignEquipmentIssue
                 $issue->station,
                 $actor,
                 LedgerEventType::IssueUpdated,
-                "Responsables de l’incident mis à jour pour {$issue->equipmentItem->asset_tag}",
+                $issue->type->isMaintenanceWork()
+                    ? "Responsables de la maintenance mis à jour pour {$issue->equipmentItem->asset_tag}"
+                    : "Responsables de l’incident mis à jour pour {$issue->equipmentItem->asset_tag}",
                 [['equipment_item_id' => $issue->equipment_item_id]],
                 ['reservation_id' => $issue->reservation_id, 'payload' => [
                     'issue_id' => $issue->id,

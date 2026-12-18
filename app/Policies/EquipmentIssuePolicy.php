@@ -28,11 +28,11 @@ class EquipmentIssuePolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::VIEW) && $station !== null && $user->managesStation($station);
+        return $user->can(self::VIEW) && $station !== null && $user->operatesStation($station);
     }
 
     /**
-     * Members who do not manage the station open the incident page limited to the incidents assigned to them.
+     * Members who do not operate the station open the incident page limited to the incidents assigned to them.
      */
     public function viewAssigned(User $user): bool
     {
@@ -40,7 +40,7 @@ class EquipmentIssuePolicy
     }
 
     /**
-     * Managers see every incident of their station; another member only the incidents assigned to them.
+     * Managers and technicians see every incident of their station; another member only the incidents assigned to them.
      */
     public function view(User $user, EquipmentIssue $issue): bool
     {
@@ -48,20 +48,20 @@ class EquipmentIssuePolicy
             return false;
         }
 
-        return $this->managesIssueStation($user, $issue)
+        return $this->operatesIssueStation($user, $issue)
             || ($user->current_station_id === $issue->station_id && $issue->assignees()->whereKey($user->id)->exists());
     }
 
     public function resolve(User $user, EquipmentIssue $issue): bool
     {
-        return $user->can(self::MANAGE) && $this->managesIssueStation($user, $issue);
+        return $user->can(self::MANAGE) && $this->operatesIssueStation($user, $issue);
     }
 
     public function startMaintenance(User $user, EquipmentItem $equipmentItem): bool
     {
         return $user->can(self::MANAGE)
             && $user->current_station_id === $equipmentItem->station_id
-            && $user->managesStation($equipmentItem->station);
+            && $user->operatesStation($equipmentItem->station);
     }
 
     public function returnToService(User $user, EquipmentItem $equipmentItem): bool
@@ -79,9 +79,9 @@ class EquipmentIssuePolicy
             && ($equipmentItem === null || $user->current_station_id === $equipmentItem->station_id);
     }
 
-    private function managesIssueStation(User $user, EquipmentIssue $issue): bool
+    private function operatesIssueStation(User $user, EquipmentIssue $issue): bool
     {
         return $user->current_station_id === $issue->station_id
-            && $user->managesStation($issue->station);
+            && $user->operatesStation($issue->station);
     }
 }

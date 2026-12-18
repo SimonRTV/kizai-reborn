@@ -128,6 +128,17 @@ class MaterialFormControlsTest extends TestCase
         $this->assertMatchesRegularExpression('/<div\s+v-if="group\.available_count"\s+class="[^"]*"\s+role="group"\s+:aria-label="`Quantité/', $picker);
     }
 
+    public function test_reservation_form_refuses_a_period_that_ends_before_it_starts(): void
+    {
+        $form = $this->source('pages/reservations/Form.vue');
+
+        $this->assertMatchesRegularExpression('/const periodIsInvalid = computed\(\s*\(\) => !!startsAt\.value && !!endsAt\.value && endsAt\.value <= startsAt\.value,\s*\);/', $form);
+        $this->assertStringContainsString('if (!startsAt.value || !endsAt.value || periodIsInvalid.value) {', $form);
+        $this->assertMatchesRegularExpression('/<Input\s+(?=[^>]*name="ends_at")(?=[^>]*:min="startsAt \|\| undefined")(?=[^>]*:aria-invalid="periodIsInvalid \|\| undefined")[^>]*\/>/s', $form);
+        $this->assertMatchesRegularExpression("/periodIsInvalid\s+\? 'La fin doit être postérieure au début\.'\s+: errors\.ends_at/", $form);
+        $this->assertSame(2, preg_match_all('/:disabled="\s*processing \|\| !selectedCount \|\| periodIsInvalid\s*"/', $form));
+    }
+
     public function test_reservation_form_can_keep_a_draft_and_never_prefills_the_conflict_override_reason(): void
     {
         $form = $this->source('pages/reservations/Form.vue');

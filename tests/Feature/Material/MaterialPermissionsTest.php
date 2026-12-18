@@ -285,7 +285,7 @@ class MaterialPermissionsTest extends TestCase
         $this->setUpStationPermissions();
         $station = $this->createStation();
         $equipment = EquipmentItem::factory()->for($station)->create();
-        $administrator = $this->createStationMember(role: 'owner', withTeamRole: false);
+        $administrator = $this->createStationMember(role: 'manager', withTeamRole: false);
         $administrator->assignRole(Role::findByName(RolePolicy::ADMINISTRATOR_ROLE, 'web'));
         $this->assertFalse($administrator->belongsToStation($station));
 

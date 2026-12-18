@@ -167,7 +167,7 @@ class MaintenancePlanTest extends TestCase
 
     public function test_a_plan_that_is_already_due_opens_its_work_order_right_away(): void
     {
-        $owner = $this->createStationMember($this->station, 'owner');
+        $owner = $this->createStationMember($this->station, 'manager');
         $equipment = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'CAM-1']);
 
         $this->actingAs($this->manager)

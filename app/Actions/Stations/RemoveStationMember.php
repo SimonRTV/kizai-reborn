@@ -2,6 +2,7 @@
 
 namespace App\Actions\Stations;
 
+use App\Enums\MembershipRole;
 use App\Models\Station;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -9,14 +10,14 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Remove a member from a station unless they are its last active owner or still responsible for open reservations.
+ * Remove a member from a station unless they are its last active manager or still responsible for open reservations.
  * Their incident assignments in the station are dropped with the membership, so rejoining later grants nothing back.
  */
 class RemoveStationMember
 {
     public function __construct(
         private OpenReservationResponsibilities $openReservationResponsibilities,
-        private EnsureStationOwnerContinuity $stationOwnerContinuity,
+        private EnsureStationManagerContinuity $stationManagerContinuity,
     ) {}
 
     public function handle(Station $station, User $actor, User $member): void
@@ -29,9 +30,9 @@ class RemoveStationMember
             $membershipUser = $station->users()->whereKey($member->id)->firstOrFail();
             $role = $membershipUser->getRelation('pivot')->getAttribute('role');
 
-            if ($role === 'owner' && ! $this->stationOwnerContinuity->hasAnotherActiveOwner($station, $member)) {
+            if ($role === MembershipRole::Manager->value && ! $this->stationManagerContinuity->hasAnotherActiveManager($station, $member)) {
                 throw ValidationException::withMessages([
-                    'member' => 'Le dernier propriétaire actif de la station ne peut pas être retiré.',
+                    'member' => 'Le dernier responsable actif de la station ne peut pas être retiré.',
                 ]);
             }
 

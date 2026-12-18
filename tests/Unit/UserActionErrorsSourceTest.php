@@ -107,7 +107,7 @@ class UserActionErrorsSourceTest extends TestCase
 
         foreach ([
             "from '@/actions/App/Http/Controllers/StationAdministrationController';",
-            'assignOwner.form(ownerStation.id)',
+            'assignManager.form(managerStation.id)',
             'archive.url(station.id)',
             'restore.url(station.id)',
             '<NativeSelect',
@@ -115,8 +115,8 @@ class UserActionErrorsSourceTest extends TestCase
             'default-value=""',
             'onError: showError',
             'errors.station ??',
-            'Nommer un propriétaire',
-            'Sans propriétaire actif',
+            'Nommer un responsable',
+            'Sans responsable actif',
             // Phone layout: the header row disappears and every station becomes a stacked block.
             '<TableHeader class="max-md:hidden">',
             'class="max-md:grid max-md:gap-3 max-md:py-4"',

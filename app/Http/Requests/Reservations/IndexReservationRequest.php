@@ -42,7 +42,7 @@ class IndexReservationRequest extends FormRequest
      */
     public function filters(Station $station, User $user): array
     {
-        $canManage = $user->managesStation($station);
+        $canManage = $user->operatesStation($station);
         $view = $this->string('view')->toString() === 'list' ? 'list' : 'calendar';
         $attention = match ($this->string('attention')->toString()) {
             'overdue' => 'overdue',

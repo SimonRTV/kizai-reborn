@@ -4,8 +4,8 @@ namespace App\Enums;
 
 enum MembershipRole: string
 {
-    case Owner = 'owner';
     case Manager = 'manager';
+    case Technician = 'technician';
     case Member = 'member';
 
     /**
@@ -14,14 +14,35 @@ enum MembershipRole: string
     public function label(): string
     {
         return match ($this) {
-            self::Owner => 'Propriétaire',
             self::Manager => 'Responsable',
+            self::Technician => 'Technicien',
             self::Member => 'Membre',
         };
     }
 
-    public function canManageOperations(): bool
+    /**
+     * Managers run the station: approvals, catalogue, finances, members and settings.
+     */
+    public function canManageStation(): bool
     {
-        return $this === self::Owner || $this === self::Manager;
+        return $this === self::Manager;
+    }
+
+    /**
+     * Managers and technicians run the equipment desk: handoffs, returns, maintenance and audits.
+     */
+    public function canOperateStation(): bool
+    {
+        return $this === self::Manager || $this === self::Technician;
+    }
+
+    /**
+     * Role values that run the equipment desk, for membership pivot queries.
+     *
+     * @return list<string>
+     */
+    public static function operatingValues(): array
+    {
+        return [self::Manager->value, self::Technician->value];
     }
 }

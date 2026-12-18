@@ -21,13 +21,15 @@ import type { UserReference } from '@/types';
 /**
  * "Assigner" button and dialog of an open issue: tick the members responsible for the repair or its
  * follow-up. The selection restarts from the saved assignees each time the dialog opens; newly assigned
- * members are notified by the server.
+ * members are notified by the server. Maintenance work orders (`workOrder`) use the maintenance wording.
  */
 const props = defineProps<{
     issue: { id: number; assignees: UserReference[] };
     members: UserReference[];
     /** Asset tag and name shown in the dialog. */
     equipmentLabel: string;
+    /** The issue is maintenance work (maintenance or preventive type), not an incident. */
+    workOrder?: boolean;
 }>();
 
 const open = ref(false);
@@ -76,12 +78,18 @@ function firstError(): string | undefined {
         <AlertDialogContent>
             <form class="grid gap-4" @submit.prevent="submit">
                 <AlertDialogHeader>
-                    <AlertDialogTitle
-                        >Responsables de l’incident</AlertDialogTitle
-                    >
+                    <AlertDialogTitle>{{
+                        workOrder
+                            ? 'Responsables de la maintenance'
+                            : 'Responsables de l’incident'
+                    }}</AlertDialogTitle>
                     <AlertDialogDescription>
-                        {{ equipmentLabel }}. Les personnes cochées suivent la
-                        réparation et sont prévenues de leur assignation.
+                        {{ equipmentLabel }}.
+                        {{
+                            workOrder
+                                ? 'Les personnes cochées réalisent ou suivent l’intervention et sont prévenues de leur assignation.'
+                                : 'Les personnes cochées suivent la réparation et sont prévenues de leur assignation.'
+                        }}
                     </AlertDialogDescription>
                 </AlertDialogHeader>
                 <fieldset

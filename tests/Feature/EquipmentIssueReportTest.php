@@ -94,7 +94,7 @@ class EquipmentIssueReportTest extends TestCase
 
     public function test_the_managers_are_notified_but_not_the_reporter(): void
     {
-        $owner = $this->createStationMember($this->station, 'owner');
+        $owner = $this->createStationMember($this->station, 'manager');
         $otherMember = $this->createStationMember($this->station);
         $equipment = EquipmentItem::factory()->for($this->station)->create(['asset_tag' => 'MIC-2', 'name' => 'Micro HF']);
 

@@ -34,14 +34,14 @@ class MaintenancePlanPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::MANAGE) && $station !== null && $user->managesStation($station);
+        return $user->can(self::MANAGE) && $station !== null && $user->operatesStation($station);
     }
 
     public function update(User $user, MaintenancePlan $maintenancePlan): bool
     {
         return $user->can(self::MANAGE)
             && $user->current_station_id === $maintenancePlan->station_id
-            && $user->managesStation($maintenancePlan->station);
+            && $user->operatesStation($maintenancePlan->station);
     }
 
     public function delete(User $user, MaintenancePlan $maintenancePlan): bool

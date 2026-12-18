@@ -82,7 +82,7 @@ class DatabaseSeederTest extends TestCase
         $this->assertSame(9, $station->users()->count());
         $this->assertSame(145, $station->equipmentItems()->count());
         $this->assertSame($station->id, $administrator->current_station_id);
-        $this->assertTrue($administrator->ownsStation($station));
+        $this->assertTrue($administrator->managesStation($station));
         $this->assertTrue($administrator->hasRole('Administrator'));
         $this->assertTrue($administrator->hasRole((string) config('stations.team_role')));
     }

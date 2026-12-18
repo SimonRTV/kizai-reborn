@@ -87,7 +87,7 @@ class CheckoutController extends Controller
         $pickups = $station->reservations()
             ->awaitingHandover()
             ->where('ends_at', '>', now())
-            ->when(! $user->managesStation($station), fn (Builder $query) => $query->concerning($user))
+            ->when(! $user->operatesStation($station), fn (Builder $query) => $query->concerning($user))
             ->when($productionId !== null, fn (Builder $query) => $query->where('production_id', $productionId))
             ->with('responsibleUser:id,name')
             ->when($canViewProductions, fn (Builder $query) => $query->with('production:id,name'))

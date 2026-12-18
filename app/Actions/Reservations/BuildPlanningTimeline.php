@@ -416,7 +416,7 @@ class BuildPlanningTimeline
 
         $equipmentIds = array_keys($rowsByEquipment);
         $byProduction = $productionRows !== [];
-        $viewerManages = $viewer->managesStation($station);
+        $viewerManages = $viewer->operatesStation($station);
         $followedProductions = $viewerManages ? [] : $this->followedProductionIds($station, $viewer);
         $showProductions = $viewer->can('viewAny', Production::class);
         $showVehicles = $viewer->can('viewAny', Vehicle::class);

@@ -126,7 +126,7 @@ class EquipmentIssueController extends Controller
                 ->values(),
             'lifecycleStatuses' => array_column(ResolveEquipmentIssue::OUTCOMES, 'value'),
             'canManage' => $user->can(EquipmentIssuePolicy::MANAGE)
-                && $user->managesStation($station),
+                && $user->operatesStation($station),
         ]);
     }
 
@@ -185,7 +185,12 @@ class EquipmentIssueController extends Controller
 
         return $this->withSuccessToast(
             back(fallback: route('issues.index')),
-            $issue->assignees->isEmpty() ? 'Incident sans responsable.' : 'Responsables de l’incident mis à jour.',
+            match (true) {
+                $issue->type->isMaintenanceWork() && $issue->assignees->isEmpty() => 'Maintenance sans responsable.',
+                $issue->type->isMaintenanceWork() => 'Responsables de la maintenance mis à jour.',
+                $issue->assignees->isEmpty() => 'Incident sans responsable.',
+                default => 'Responsables de l’incident mis à jour.',
+            },
         );
     }
 

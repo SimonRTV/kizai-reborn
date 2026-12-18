@@ -263,7 +263,7 @@ class InventoryAuditWorkflowTest extends TestCase
     public function test_declaring_equipment_missing_opens_an_issue_and_notifies_the_other_managers(): void
     {
         $this->station->update(['name' => 'Studio Nord']);
-        $owner = $this->createStationMember($this->station, 'owner');
+        $owner = $this->createStationMember($this->station, 'manager');
         $missing = $this->equipmentAt($this->targetLocation, ['asset_tag' => 'LOST-1']);
         $alreadyTracked = $this->equipmentAt($this->targetLocation, ['asset_tag' => 'LOST-2']);
         $tracked = EquipmentIssue::factory()->create([

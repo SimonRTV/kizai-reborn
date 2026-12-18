@@ -22,6 +22,8 @@ import {
     EmptyState,
     PageHeader,
 } from '@/components/application';
+import AssignIssueDialog from '@/components/issues/AssignIssueDialog.vue';
+import IssueAssignees from '@/components/issues/IssueAssignees.vue';
 import IssueDetailsDialog from '@/components/issues/IssueDetailsDialog.vue';
 import ReturnToServiceDialog from '@/components/issues/ReturnToServiceDialog.vue';
 import StartMaintenanceDialog from '@/components/issues/StartMaintenanceDialog.vue';
@@ -62,6 +64,7 @@ type TodoRow = {
     cost_cents: number | null;
     expected_back_on: string | null;
     plan: PlanReference | null;
+    assignees: UserReference[];
     equipment_item: EquipmentRow | null;
     category: NamedOption | null;
 };
@@ -78,6 +81,7 @@ type InProgressRow = {
         scheduled_for: string | null;
         opened_at: string;
         plan: PlanReference | null;
+        assignees: UserReference[];
     } | null;
     open_issues_count: number;
     expected_back_on: string | null;
@@ -118,6 +122,7 @@ type HistoryRow = {
     equipment_item: { id: string; asset_tag: string; name: string };
     plan: PlanReference | null;
     resolved_by: UserReference | null;
+    assignees: UserReference[];
 };
 
 const props = defineProps<{
@@ -150,6 +155,8 @@ const props = defineProps<{
     conditions: Array<{ value: string; label: string }>;
     canManage: boolean;
     canManagePlans: boolean;
+    /** Members a work order can be assigned to; empty for people who cannot assign. */
+    members: UserReference[];
 }>();
 
 defineOptions({
@@ -299,6 +306,11 @@ const stateLabels: Record<DueState, string> = {
     unscheduled: 'Sans échéance',
     inactive: 'Inactif',
 };
+
+/** Maintenance and preventive issues are work orders; a damage or a loss keeps the incident wording. */
+function isWorkOrder(type: string): boolean {
+    return type === 'maintenance' || type === 'preventive';
+}
 
 function stateClasses(state: DueState): string {
     if (state === 'overdue') {
@@ -619,6 +631,14 @@ const deleteOpen = computed({
                                 pour ce plan : marquez-le comme fait pour le
                                 reprogrammer.
                             </p>
+                            <IssueAssignees
+                                v-if="row.kind === 'issue'"
+                                :assignees="row.assignees"
+                                :placeholder="
+                                    canManage ? 'personne pour l’instant' : ''
+                                "
+                                class="mt-3"
+                            />
                         </div>
                     </div>
                     <div
@@ -632,6 +652,17 @@ const deleteOpen = computed({
                                 row.equipment_item
                             "
                         >
+                            <AssignIssueDialog
+                                :issue="{
+                                    id: row.issue_id,
+                                    assignees: row.assignees,
+                                }"
+                                :members="members"
+                                :equipment-label="
+                                    equipmentLabel(row.equipment_item)
+                                "
+                                work-order
+                            />
                             <IssueDetailsDialog
                                 :issue="{
                                     id: row.issue_id,
@@ -822,12 +853,29 @@ const deleteOpen = computed({
                                     </dd>
                                 </div>
                             </dl>
+                            <IssueAssignees
+                                v-if="row.issue"
+                                :assignees="row.issue.assignees"
+                                :placeholder="
+                                    canManage ? 'personne pour l’instant' : ''
+                                "
+                                class="mt-3"
+                            />
                         </div>
                     </div>
                     <div
                         v-if="canManage"
                         class="mt-4 flex flex-wrap justify-end gap-2 border-t pt-4"
                     >
+                        <AssignIssueDialog
+                            v-if="row.issue"
+                            :issue="row.issue"
+                            :members="members"
+                            :equipment-label="
+                                equipmentLabel(row.equipment_item)
+                            "
+                            :work-order="isWorkOrder(row.issue.type)"
+                        />
                         <IssueDetailsDialog
                             v-if="row.issue"
                             :issue="row.issue"
@@ -1084,6 +1132,7 @@ const deleteOpen = computed({
                     >
                         <strong>Fait :</strong> {{ issue.resolution_notes }}
                     </p>
+                    <IssueAssignees :assignees="issue.assignees" class="mt-3" />
                     <p class="text-muted-foreground mt-3 text-xs">
                         Du {{ formatDate(issue.opened_at) }}
                         <template v-if="issue.resolved_at">

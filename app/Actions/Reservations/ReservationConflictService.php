@@ -197,7 +197,7 @@ class ReservationConflictService
             return collect();
         }
 
-        $viewerCanManage = $viewer === null || $viewer->managesStation($reservation->station);
+        $viewerCanManage = $viewer === null || $viewer->operatesStation($reservation->station);
 
         return $this->find(
             $reservation->station,
@@ -244,7 +244,7 @@ class ReservationConflictService
             $openReservations->min('starts_at'),
             $openReservations->max('ends_at'),
         );
-        $viewerCanManage = $viewer === null || $viewer->managesStation($station);
+        $viewerCanManage = $viewer === null || $viewer->operatesStation($station);
         $now = now();
 
         foreach ($openReservations as $reservation) {

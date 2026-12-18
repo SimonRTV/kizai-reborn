@@ -3,11 +3,11 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Stations\ArchiveStation;
-use App\Actions\Stations\AssignStationOwner;
+use App\Actions\Stations\AssignStationManager;
 use App\Actions\Stations\RestoreStation;
 use App\Enums\EquipmentCustodyStatus;
 use App\Enums\MembershipRole;
-use App\Http\Requests\Stations\AssignStationOwnerRequest;
+use App\Http\Requests\Stations\AssignStationManagerRequest;
 use App\Models\Station;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
@@ -32,7 +32,7 @@ class StationAdministrationController extends Controller
                 'equipmentItems as equipment_count',
                 'equipmentItems as items_in_custody_count' => fn (Builder $query) => $query->where('custody_status', '!=', EquipmentCustodyStatus::Available->value),
             ])
-            ->with(['users' => fn ($query) => $query->wherePivot('role', MembershipRole::Owner->value)->orderBy('name')])
+            ->with(['users' => fn ($query) => $query->wherePivot('role', MembershipRole::Manager->value)->orderBy('name')])
             ->orderByRaw('archived_at is not null')
             ->orderBy('name')
             ->get();
@@ -48,14 +48,14 @@ class StationAdministrationController extends Controller
         ]);
     }
 
-    public function assignOwner(AssignStationOwnerRequest $request, Station $station, AssignStationOwner $assignStationOwner): RedirectResponse
+    public function assignManager(AssignStationManagerRequest $request, Station $station, AssignStationManager $assignStationManager): RedirectResponse
     {
         /** @var User $actor */
         $actor = $request->user();
-        $owner = $request->owner();
-        $assignStationOwner->handle($station, $actor, $owner);
+        $manager = $request->manager();
+        $assignStationManager->handle($station, $actor, $manager);
 
-        return $this->withSuccessToast(back(), "{$owner->name} est propriétaire de la station « {$station->name} ».");
+        return $this->withSuccessToast(back(), "{$manager->name} est responsable de la station « {$station->name} ».");
     }
 
     public function archive(Request $request, Station $station, ArchiveStation $archiveStation): RedirectResponse
@@ -81,12 +81,12 @@ class StationAdministrationController extends Controller
     }
 
     /**
-     * @return array{id: int, name: string, slug: string, timezone: string, status: 'active'|'ownerless'|'archived', archived_at: string|null, created_at: string|null, members_count: int, owners_count: int, active_owners_count: int, equipment_count: int, items_in_custody_count: int, owners: list<array{id: int, name: string, email: string, is_disabled: bool}>}
+     * @return array{id: int, name: string, slug: string, timezone: string, status: 'active'|'managerless'|'archived', archived_at: string|null, created_at: string|null, members_count: int, managers_count: int, active_managers_count: int, equipment_count: int, items_in_custody_count: int, managers: list<array{id: int, name: string, email: string, is_disabled: bool}>}
      */
     private function summary(Station $station): array
     {
-        $owners = $station->users;
-        $activeOwnersCount = $owners->filter(fn (User $owner): bool => $owner->isActive())->count();
+        $managers = $station->users;
+        $activeManagersCount = $managers->filter(fn (User $manager): bool => $manager->isActive())->count();
 
         return [
             'id' => $station->id,
@@ -95,21 +95,21 @@ class StationAdministrationController extends Controller
             'timezone' => $station->timezone,
             'status' => match (true) {
                 $station->archived_at !== null => 'archived',
-                $activeOwnersCount === 0 => 'ownerless',
+                $activeManagersCount === 0 => 'managerless',
                 default => 'active',
             },
             'archived_at' => $station->archived_at?->toISOString(),
             'created_at' => $station->getAttribute('created_at')?->toISOString(),
             'members_count' => (int) $station->getAttribute('members_count'),
-            'owners_count' => $owners->count(),
-            'active_owners_count' => $activeOwnersCount,
+            'managers_count' => $managers->count(),
+            'active_managers_count' => $activeManagersCount,
             'equipment_count' => (int) $station->getAttribute('equipment_count'),
             'items_in_custody_count' => (int) $station->getAttribute('items_in_custody_count'),
-            'owners' => array_values($owners->map(fn (User $owner): array => [
-                'id' => $owner->id,
-                'name' => $owner->name,
-                'email' => $owner->email,
-                'is_disabled' => ! $owner->isActive(),
+            'managers' => array_values($managers->map(fn (User $manager): array => [
+                'id' => $manager->id,
+                'name' => $manager->name,
+                'email' => $manager->email,
+                'is_disabled' => ! $manager->isActive(),
             ])->all()),
         ];
     }

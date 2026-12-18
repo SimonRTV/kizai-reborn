@@ -4,6 +4,7 @@ namespace App\Actions\Notifications;
 
 use App\Actions\Maintenance\MaintenanceOverview;
 use App\Enums\EquipmentIssueStatus;
+use App\Enums\MembershipRole;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Models\EquipmentIssue;
@@ -26,7 +27,7 @@ use Illuminate\Support\Facades\Cache;
  * date in the next 24 hours, then once per station-local day for up to 30 days when overdue). Equipment whose
  * return was reported and only awaits inspection is no longer the borrower's concern. The responsible user of
  * an approved reservation is reminded once of a pickup planned in the next 24 hours, and the station managers
- * are told once when a loan becomes overdue. The digest goes to the active owners and managers of every
+ * are told once when a loan becomes overdue. The digest goes to the active managers and technicians of every
  * non-archived station at 07:00 station-local time, and also counts the preventive maintenance to plan and
  * the equipment whose maintenance runs past its expected return. Nothing is ever cancelled automatically.
  */
@@ -57,7 +58,7 @@ class SendOperationalReminders
     private int $sent = 0;
 
     /**
-     * Owners and managers already loaded during this run, by station id.
+     * Managers and technicians already loaded during this run, by station id.
      *
      * @var array<int, Collection<int, User>>
      */
@@ -386,14 +387,14 @@ class SendOperationalReminders
     }
 
     /**
-     * Owners and managers of the station (activity is checked when notifying), loaded once per run.
+     * Managers and technicians of the station (activity is checked when notifying), loaded once per run.
      *
      * @return Collection<int, User>
      */
     private function stationManagers(Station $station): Collection
     {
         return $this->managersByStation[$station->id] ??= $station->users()
-            ->wherePivotIn('role', ['owner', 'manager'])
+            ->wherePivotIn('role', MembershipRole::operatingValues())
             ->orderBy('users.id')
             ->get()
             ->toBase();

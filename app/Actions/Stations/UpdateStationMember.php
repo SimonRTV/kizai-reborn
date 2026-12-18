@@ -2,6 +2,7 @@
 
 namespace App\Actions\Stations;
 
+use App\Enums\MembershipRole;
 use App\Models\Station;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -9,11 +10,11 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Change a member's station role and flags, keeping at least one owner whose account is not suspended.
+ * Change a member's station role and flags, keeping at least one manager whose account is not suspended.
  */
 class UpdateStationMember
 {
-    public function __construct(private EnsureStationOwnerContinuity $stationOwnerContinuity) {}
+    public function __construct(private EnsureStationManagerContinuity $stationManagerContinuity) {}
 
     /**
      * @param  array{role: string, can_auto_approve: bool, can_self_service: bool}  $data
@@ -28,10 +29,10 @@ class UpdateStationMember
             $membershipUser = $station->users()->whereKey($member->id)->firstOrFail();
             $currentRole = $membershipUser->getRelation('pivot')->getAttribute('role');
 
-            if ($currentRole === 'owner' && $data['role'] !== 'owner'
-                && ! $this->stationOwnerContinuity->hasAnotherActiveOwner($station, $member)) {
+            if ($currentRole === MembershipRole::Manager->value && $data['role'] !== MembershipRole::Manager->value
+                && ! $this->stationManagerContinuity->hasAnotherActiveManager($station, $member)) {
                 throw ValidationException::withMessages([
-                    'role' => 'Une station doit conserver au moins un propriétaire actif.',
+                    'role' => 'Une station doit conserver au moins un responsable actif.',
                 ]);
             }
 

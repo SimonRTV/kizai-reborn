@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Gate;
  * the history of the last resolved ones are for the people who may view the issues of the station.
  *
  * @phpstan-type PlanRow array{id: int, name: string, scope: 'item'|'category', interval_months: int|null, interval_km: int|null, lead_days: int, next_due_on: string|null, next_due_km: int|null, last_done_on: string|null, is_active: bool, notes: string|null, state: string}
- * @phpstan-type IssueRow array{id: int, type: string, description: string, resolution_notes: string|null, opened_at: string, resolved_at: string|null, scheduled_for: string|null, expected_back_on: string|null, vendor: string|null, cost_cents: int|null, plan: array{id: int, name: string}|null}
+ * @phpstan-type IssueRow array{id: int, type: string, description: string, resolution_notes: string|null, opened_at: string, resolved_at: string|null, scheduled_for: string|null, expected_back_on: string|null, vendor: string|null, cost_cents: int|null, plan: array{id: int, name: string}|null, assignees: list<array{id: int, name: string}>}
  */
 class EquipmentMaintenanceSummary
 {
@@ -75,7 +75,7 @@ class EquipmentMaintenanceSummary
 
         $openIssues = $equipmentItem->issues()
             ->where('status', EquipmentIssueStatus::Open)
-            ->with('maintenancePlan:id,name')
+            ->with(['maintenancePlan:id,name', 'assignees:id,name'])
             ->oldest('opened_at')
             ->oldest('id')
             ->get();
@@ -89,7 +89,7 @@ class EquipmentMaintenanceSummary
             'history' => $canViewIssues
                 ? array_values($equipmentItem->issues()
                     ->where('status', EquipmentIssueStatus::Resolved)
-                    ->with('maintenancePlan:id,name')
+                    ->with(['maintenancePlan:id,name', 'assignees:id,name'])
                     ->latest('resolved_at')
                     ->latest('id')
                     ->limit(self::HISTORY_LIMIT)
@@ -122,6 +122,7 @@ class EquipmentMaintenanceSummary
             'vendor' => $issue->vendor,
             'cost_cents' => $issue->cost_cents,
             'plan' => $issue->maintenancePlan?->only(['id', 'name']),
+            'assignees' => MaintenanceOverview::assignees($issue),
         ];
     }
 }

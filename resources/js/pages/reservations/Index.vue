@@ -78,6 +78,7 @@ const props = defineProps<{
     productions: Array<{ id: string; code: string | null; name: string }>;
     responsiblePeople: NamedOption[];
     canManage: boolean;
+    canApprove: boolean;
 }>();
 
 defineOptions({
@@ -459,7 +460,7 @@ function isOverdue(reservation: Reservation): boolean {
 }
 
 function actionLabel(reservation: Reservation): string {
-    if (props.canManage && reservation.status === 'requested') {
+    if (props.canApprove && reservation.status === 'requested') {
         return 'Examiner et décider';
     }
 

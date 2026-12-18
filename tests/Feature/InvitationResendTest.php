@@ -72,9 +72,9 @@ class InvitationResendTest extends TestCase
     {
         config(['stations.invitation_expiry_days' => 3]);
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $invitation = StationInvitation::factory()->for($station)->create([
-            'role' => 'manager',
+            'role' => 'technician',
             'expires_at' => now()->addHour(),
         ]);
 
@@ -89,7 +89,7 @@ class InvitationResendTest extends TestCase
     public function test_accepted_and_revoked_invitations_cannot_be_resent(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $accepted = StationInvitation::factory()->for($station)->create(['accepted_at' => now(), 'accepted_by_id' => $owner->id]);
         $revoked = StationInvitation::factory()->for($station)->create(['revoked_at' => now()]);
 
@@ -102,7 +102,7 @@ class InvitationResendTest extends TestCase
     public function test_resending_is_refused_once_the_person_joined_or_was_invited_again(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $this->createStationMember($station, 'member', userAttributes: ['email' => 'member@example.com']);
         $joined = StationInvitation::factory()->for($station)->create(['email' => 'member@example.com', 'expires_at' => now()->subDay()]);
         $superseded = StationInvitation::factory()->for($station)->create(['email' => 'again@example.com', 'expires_at' => now()->subDay()]);
@@ -122,10 +122,10 @@ class InvitationResendTest extends TestCase
     public function test_resending_requires_station_management_rights_and_the_same_station(): void
     {
         $station = $this->createStation();
-        $manager = $this->createStationMember($station, 'manager');
+        $manager = $this->createStationMember($station, 'technician');
         $member = $this->createStationMember($station, 'member');
         $invitation = StationInvitation::factory()->for($station)->create(['expires_at' => now()->subDay()]);
-        $elevated = StationInvitation::factory()->for($station)->create(['role' => 'owner', 'expires_at' => now()->subDay()]);
+        $elevated = StationInvitation::factory()->for($station)->create(['role' => 'manager', 'expires_at' => now()->subDay()]);
         $foreign = StationInvitation::factory()->create(['expires_at' => now()->subDay()]);
 
         $this->post(route('station.invitations.resend', $invitation))->assertRedirect(route('login'));
@@ -144,7 +144,7 @@ class InvitationResendTest extends TestCase
     public function test_resending_is_throttled(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $invitation = StationInvitation::factory()->for($station)->create();
         $this->actingAs($owner);
 
@@ -164,7 +164,7 @@ class InvitationResendTest extends TestCase
         $manager = $this->createStationMember($station, 'manager');
         StationInvitation::factory()->for($station)->create(['email' => 'a-pending@example.com', 'role' => 'member', 'expires_at' => now()->addDay(), 'created_at' => now()]);
         StationInvitation::factory()->for($station)->create(['email' => 'b-expired@example.com', 'role' => 'member', 'expires_at' => now()->subDay(), 'created_at' => now()->subMinute()]);
-        StationInvitation::factory()->for($station)->create(['email' => 'c-owner@example.com', 'role' => 'owner', 'expires_at' => now()->subDay(), 'created_at' => now()->subMinutes(2)]);
+        StationInvitation::factory()->for($station)->create(['email' => 'c-owner@example.com', 'role' => 'manager', 'expires_at' => now()->subDay(), 'created_at' => now()->subMinutes(2)]);
 
         $this->actingAs($manager)->get(route('station.edit'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->component('stations/Settings')
@@ -178,11 +178,6 @@ class InvitationResendTest extends TestCase
             ->where('invitations.1.can_resend', true)
             ->where('invitations.2.email', 'c-owner@example.com')
             ->where('invitations.2.is_expired', true)
-            ->where('invitations.2.can_resend', false));
-
-        $owner = $this->createStationMember($station, 'owner');
-
-        $this->actingAs($owner)->get(route('station.edit'))->assertInertia(fn (Assert $page) => $page
             ->where('invitations.2.can_resend', true));
 
         config(['stations.invitation_expiry_days' => 0]);

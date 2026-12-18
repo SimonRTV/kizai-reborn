@@ -3,6 +3,7 @@
 namespace App\Actions\Stations;
 
 use App\Enums\LocationType;
+use App\Enums\MembershipRole;
 use App\Models\Station;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -29,7 +30,7 @@ class CreateStation
             ]);
 
             $station->users()->attach($owner, [
-                'role' => 'owner',
+                'role' => MembershipRole::Manager->value,
                 'can_auto_approve' => true,
                 'can_self_service' => true,
             ]);

@@ -3,6 +3,7 @@
 namespace App\Actions\Notifications;
 
 use App\Enums\EquipmentIssueType;
+use App\Enums\MembershipRole;
 use App\Enums\ReservationStatus;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
@@ -163,7 +164,7 @@ class ImportantEventNotifier
         $reservation->loadMissing('station');
 
         $this->send(
-            $this->stationManagers($reservation->station, $actor),
+            $this->stationDesk($reservation->station, $actor),
             'operations',
             $reservation->station,
             'Retour à inspecter',
@@ -186,7 +187,7 @@ class ImportantEventNotifier
         };
 
         $this->send(
-            $this->stationManagers($issue->station, $actor),
+            $this->stationDesk($issue->station, $actor),
             'equipment',
             $issue->station,
             'Nouvel incident matériel',
@@ -228,13 +229,18 @@ class ImportantEventNotifier
     public function equipmentIssueAssigned(EquipmentIssue $issue, Collection $assignees, User $actor): void
     {
         $issue->loadMissing(['station', 'equipmentItem']);
+        $equipment = "{$issue->equipmentItem->asset_tag} · {$issue->equipmentItem->name}";
 
         $this->send(
             $this->participants($issue->station, $assignees->all(), $actor),
             'equipment',
             $issue->station,
-            'Incident assigné',
-            "{$actor->name} vous a assigné l’incident « {$issue->type->label()} » concernant {$issue->equipmentItem->asset_tag} · {$issue->equipmentItem->name}.",
+            $issue->type->isMaintenanceWork() ? 'Maintenance assignée' : 'Incident assigné',
+            match ($issue->type) {
+                EquipmentIssueType::Maintenance => "{$actor->name} vous a assigné la maintenance de {$equipment}.",
+                EquipmentIssueType::Preventive => "{$actor->name} vous a assigné l’entretien préventif de {$equipment}.",
+                default => "{$actor->name} vous a assigné l’incident « {$issue->type->label()} » concernant {$equipment}.",
+            },
             route('issues.index', ['assigned' => 'me'], absolute: false),
             [
                 'kind' => 'equipment_issue_assigned',
@@ -263,7 +269,7 @@ class ImportantEventNotifier
         $equipment = "{$issue->equipmentItem->asset_tag} · {$issue->equipmentItem->name}";
 
         $this->send(
-            $this->stationManagers($issue->station, $actor),
+            $this->stationDesk($issue->station, $actor),
             'equipment',
             $issue->station,
             'Problème signalé sur du matériel',
@@ -280,7 +286,7 @@ class ImportantEventNotifier
     }
 
     /**
-     * Tell the station managers, once per plan and run, that preventive maintenance has come due.
+     * Tell the equipment desk (managers and technicians), once per plan and run, that preventive maintenance has come due.
      *
      * @param  int  $issuesCount  the number of preventive issues just opened for the plan
      * @param  User|null  $actor  the manager who triggered the run, if any (not notified)
@@ -290,7 +296,7 @@ class ImportantEventNotifier
         $plan->loadMissing('station');
 
         $recipients = $plan->station->users()
-            ->wherePivotIn('role', ['owner', 'manager'])
+            ->wherePivotIn('role', MembershipRole::operatingValues())
             ->when($actor !== null, fn ($query) => $query->whereKeyNot($actor?->id))
             ->whereNull('users.disabled_at')
             ->orderBy('users.id')
@@ -336,14 +342,33 @@ class ImportantEventNotifier
     }
 
     /**
-     * Active owners and managers of the station, excluding the actor.
+     * Active managers of the station, excluding the actor.
      *
      * @return Collection<int, User>
      */
     private function stationManagers(Station $station, User $actor): Collection
     {
+        return $this->stationMembersWithRoles($station, $actor, [MembershipRole::Manager->value]);
+    }
+
+    /**
+     * Active managers and technicians of the station (the equipment desk), excluding the actor.
+     *
+     * @return Collection<int, User>
+     */
+    private function stationDesk(Station $station, User $actor): Collection
+    {
+        return $this->stationMembersWithRoles($station, $actor, MembershipRole::operatingValues());
+    }
+
+    /**
+     * @param  list<string>  $roles
+     * @return Collection<int, User>
+     */
+    private function stationMembersWithRoles(Station $station, User $actor, array $roles): Collection
+    {
         return $station->users()
-            ->wherePivotIn('role', ['owner', 'manager'])
+            ->wherePivotIn('role', $roles)
             ->whereKeyNot($actor->id)
             ->whereNull('users.disabled_at')
             ->orderBy('users.id')

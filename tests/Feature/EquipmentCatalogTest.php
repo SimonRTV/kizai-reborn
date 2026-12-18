@@ -67,7 +67,7 @@ class EquipmentCatalogTest extends TestCase
         $kit->equipmentItems()->attach($equipment);
 
         $users = [
-            'owner' => [$this->createStationMember($this->station, 'owner'), true],
+            'manager' => [$this->createStationMember($this->station, 'manager'), true],
             'manager' => [$this->manager, true],
             'member' => [$this->createStationMember($this->station), false],
         ];

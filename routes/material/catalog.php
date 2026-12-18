@@ -23,6 +23,9 @@ Route::withHead(robots: 'none')->middleware(['auth', 'verified'])->group(functio
         Route::post('equipment/{equipment_item}/reactivate', [EquipmentItemController::class, 'reactivate'])
             ->whereUlid('equipment_item')
             ->name('equipment.reactivate');
+        Route::post('equipment/{equipment_item}/condition', [EquipmentItemController::class, 'updateCondition'])
+            ->whereUlid('equipment_item')
+            ->name('equipment.condition');
         Route::get('equipment/{equipment_item}/image', [CatalogImageController::class, 'equipment'])
             ->whereUlid('equipment_item')
             ->name('equipment.image');

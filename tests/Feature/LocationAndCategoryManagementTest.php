@@ -32,7 +32,6 @@ class LocationAndCategoryManagementTest extends TestCase
     public static function managingRoles(): array
     {
         return [
-            'owner' => ['owner'],
             'manager' => ['manager'],
         ];
     }
@@ -109,7 +108,7 @@ class LocationAndCategoryManagementTest extends TestCase
     public function test_location_and_category_pages_list_their_records_alphabetically(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         Location::factory()->for($station)->create(['name' => 'Zénith']);
         Location::factory()->for($station)->create(['name' => 'Atelier']);
         EquipmentCategory::factory()->for($station)->create(['name' => 'Son', 'color' => null]);
@@ -141,7 +140,7 @@ class LocationAndCategoryManagementTest extends TestCase
     public function test_station_settings_no_longer_carry_locations_and_categories(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         Location::factory()->for($station)->create();
         EquipmentCategory::factory()->for($station)->create();
 

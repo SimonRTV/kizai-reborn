@@ -9,6 +9,7 @@ use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
 use App\Models\MaintenancePlan;
 use App\Models\Station;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,15 +21,16 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * "To do" lists the open preventive work orders of active plans on equipment still in service (equipment out of service is
  * followed under "in progress" or in the incident queue, retired equipment is no longer serviced), plus the
  * plans that are due without any open work order (nothing in service to fan out to yet). "In progress" lists the equipment
- * whose lifecycle is maintenance, with the open issue that explains it, counted out of service from the day
+ * whose lifecycle is maintenance, with the open issue that explains it (the one whose maintenance was started), counted out of service from the day
  * its maintenance started. The expected return of an item is the latest one of its open issues, as for
  * availability. The same rows feed the maintenance page, the dashboard tile and the daily digest, so their
  * figures always agree.
  *
  * @phpstan-type EquipmentRow array{id: string, asset_tag: string, name: string, condition: string, lifecycle_status: string, custody_status: string, current_location_id: int|null}
  * @phpstan-type PlanReference array{id: int, name: string}
- * @phpstan-type TodoRow array{key: string, kind: 'issue'|'plan', state: string, due_on: string|null, due_km: int|null, odometer_km: int|null, issue_id: int|null, description: string, vendor: string|null, cost_cents: int|null, expected_back_on: string|null, plan: PlanReference|null, equipment_item: EquipmentRow|null, category: array{id: int, name: string}|null}
- * @phpstan-type InProgressRow array{equipment_item: EquipmentRow, issue: array{id: int, type: string, description: string, vendor: string|null, cost_cents: int|null, expected_back_on: string|null, scheduled_for: string|null, opened_at: string, plan: PlanReference|null}|null, open_issues_count: int, expected_back_on: string|null, days_out: int|null, is_late: bool}
+ * @phpstan-type AssigneeReference array{id: int, name: string}
+ * @phpstan-type TodoRow array{key: string, kind: 'issue'|'plan', state: string, due_on: string|null, due_km: int|null, odometer_km: int|null, issue_id: int|null, description: string, vendor: string|null, cost_cents: int|null, expected_back_on: string|null, plan: PlanReference|null, assignees: list<AssigneeReference>, equipment_item: EquipmentRow|null, category: array{id: int, name: string}|null}
+ * @phpstan-type InProgressRow array{equipment_item: EquipmentRow, issue: array{id: int, type: string, description: string, vendor: string|null, cost_cents: int|null, expected_back_on: string|null, scheduled_for: string|null, opened_at: string, plan: PlanReference|null, assignees: list<AssigneeReference>}|null, open_issues_count: int, expected_back_on: string|null, days_out: int|null, is_late: bool}
  */
 class MaintenanceOverview
 {
@@ -80,6 +82,7 @@ class MaintenanceOverview
             ->with([
                 'equipmentItem' => fn ($query) => $query->select(self::EQUIPMENT_COLUMNS)->with('vehicle:id,equipment_item_id,odometer_km'),
                 'maintenancePlan',
+                'assignees:id,name',
             ])
             ->get();
 
@@ -126,13 +129,15 @@ class MaintenanceOverview
             ->where('lifecycle_status', EquipmentLifecycleStatus::Maintenance)
             ->with(['issues' => fn (HasMany $query) => $query
                 ->where('status', EquipmentIssueStatus::Open)
-                ->with('maintenancePlan:id,name')
+                ->with(['maintenancePlan:id,name', 'assignees:id,name'])
                 ->oldest('opened_at')
                 ->oldest('id')])
             ->orderBy('asset_tag')
             ->get(self::EQUIPMENT_COLUMNS)
             ->map(function (EquipmentItem $equipment) use ($today, $station): array {
-                $issue = $equipment->issues->first();
+                // The work order is the issue whose maintenance was started; the oldest open one otherwise.
+                $issue = $equipment->issues->first(fn (EquipmentIssue $openIssue): bool => $openIssue->maintenance_started_at !== null)
+                    ?? $equipment->issues->first();
                 $expectedBackOn = $equipment->issues
                     ->map(fn (EquipmentIssue $openIssue): ?string => $openIssue->expected_back_on?->toDateString())
                     ->filter()
@@ -156,6 +161,7 @@ class MaintenanceOverview
                         'scheduled_for' => $issue->scheduled_for?->toDateString(),
                         'opened_at' => $issue->opened_at->toIso8601String(),
                         'plan' => $issue->maintenancePlan?->only(['id', 'name']),
+                        'assignees' => self::assignees($issue),
                     ],
                     'open_issues_count' => $equipment->issues->count(),
                     'expected_back_on' => $expectedBackOn,
@@ -206,6 +212,7 @@ class MaintenanceOverview
             'cost_cents' => $issue->cost_cents,
             'expected_back_on' => $issue->expected_back_on?->toDateString(),
             'plan' => $plan?->only(['id', 'name']),
+            'assignees' => self::assignees($issue),
             'equipment_item' => $this->equipmentRow($issue->equipmentItem),
             'category' => null,
         ];
@@ -231,9 +238,22 @@ class MaintenanceOverview
             'cost_cents' => null,
             'expected_back_on' => null,
             'plan' => $plan->only(['id', 'name']),
+            'assignees' => [],
             'equipment_item' => $plan->equipmentItem === null ? null : $this->equipmentRow($plan->equipmentItem),
             'category' => $plan->category?->only(['id', 'name']),
         ];
+    }
+
+    /**
+     * The members responsible for a work order, by name.
+     *
+     * @return list<AssigneeReference>
+     */
+    public static function assignees(EquipmentIssue $issue): array
+    {
+        return array_values($issue->assignees
+            ->map(fn (User $user): array => ['id' => $user->id, 'name' => $user->name])
+            ->all());
     }
 
     /**

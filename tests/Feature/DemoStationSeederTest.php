@@ -63,7 +63,7 @@ class DemoStationSeederTest extends TestCase
         $this->assertSame(4, $station->invitations()->count());
         $this->assertGreaterThan(400, $station->ledgerEntries()->count());
         $this->assertSame($station->id, $owner->current_station_id);
-        $this->assertSame('owner', $owner->membershipFor($station)?->getAttribute('role'));
+        $this->assertSame('manager', $owner->membershipFor($station)?->getAttribute('role'));
 
         $expectedStatuses = [
             ReservationStatus::Completed->value => 30,

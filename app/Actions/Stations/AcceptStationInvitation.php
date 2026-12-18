@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 class AcceptStationInvitation
 {
     /** @var array<string, int> */
-    private const ROLE_RANKS = ['member' => 1, 'manager' => 2, 'owner' => 3];
+    private const ROLE_RANKS = ['member' => 1, 'technician' => 2, 'manager' => 3];
 
     public function __construct(private AssignStationTeamRole $assignStationTeamRole) {}
 

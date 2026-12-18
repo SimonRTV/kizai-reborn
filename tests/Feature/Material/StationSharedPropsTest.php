@@ -103,13 +103,13 @@ class StationSharedPropsTest extends TestCase
         $station = $this->createStation(['name' => 'B Studio', 'slug' => 'b-studio', 'timezone' => 'Europe/Zurich', 'self_return_requires_inspection' => false]);
         $member = $this->createStationMember($station, 'member', canAutoApprove: true);
         $other = $this->createStation(['name' => 'A Studio', 'slug' => 'a-studio']);
-        $this->attachToStation($member, $other, 'owner');
+        $this->attachToStation($member, $other, 'manager');
         $archived = $this->createStation(['name' => 'C Archive', 'archived_at' => now()]);
-        $this->attachToStation($member, $archived, 'owner');
+        $this->attachToStation($member, $archived, 'manager');
 
         $this->actingAs($member)->get(route('dashboard'))->assertOk()->assertInertia(fn (Assert $page) => $page
             ->where('auth.stations', [
-                ['id' => $other->id, 'name' => 'A Studio', 'slug' => 'a-studio', 'role' => 'owner'],
+                ['id' => $other->id, 'name' => 'A Studio', 'slug' => 'a-studio', 'role' => 'manager'],
                 ['id' => $station->id, 'name' => 'B Studio', 'slug' => 'b-studio', 'role' => 'member'],
             ])
             ->where('auth.activeStation', [
@@ -125,7 +125,7 @@ class StationSharedPropsTest extends TestCase
                 'can_auto_approve' => true,
                 'can_self_service' => false,
                 'can_manage' => false,
-                'is_owner' => false,
+                'can_operate' => false,
             ]));
     }
 
@@ -183,14 +183,14 @@ class StationSharedPropsTest extends TestCase
                 'viewProductions' => true, 'manageProductions' => true, 'viewVehicles' => true, 'manageVehicles' => false,
                 'viewPlanning' => true, 'viewMaintenance' => false, 'reportIssues' => true,
             ]],
-            'manager' => ['manager', false, [
-                'createStation' => false, 'manageStation' => true, 'viewEquipment' => true, 'manageEquipment' => true,
-                'printLabels' => true, 'viewKits' => true, 'manageKits' => true, 'viewReservations' => true,
-                'createReservations' => true, 'checkout' => true, 'viewIssues' => true, 'viewAssignedIssues' => false, 'viewAudits' => true, 'viewLedger' => true,
-                'viewProductions' => true, 'manageProductions' => true, 'viewVehicles' => true, 'manageVehicles' => true,
+            'technician' => ['technician', false, [
+                'createStation' => false, 'manageStation' => false, 'viewEquipment' => true, 'manageEquipment' => false,
+                'printLabels' => true, 'viewKits' => true, 'manageKits' => false, 'viewReservations' => true,
+                'createReservations' => true, 'checkout' => true, 'viewIssues' => true, 'viewAssignedIssues' => false, 'viewAudits' => true, 'viewLedger' => false,
+                'viewProductions' => true, 'manageProductions' => true, 'viewVehicles' => true, 'manageVehicles' => false,
                 'viewPlanning' => true, 'viewMaintenance' => true, 'reportIssues' => true,
             ]],
-            'owner' => ['owner', false, [
+            'manager' => ['manager', false, [
                 'createStation' => true, 'manageStation' => true, 'viewEquipment' => true, 'manageEquipment' => true,
                 'printLabels' => true, 'viewKits' => true, 'manageKits' => true, 'viewReservations' => true,
                 'createReservations' => true, 'checkout' => true, 'viewIssues' => true, 'viewAssignedIssues' => false, 'viewAudits' => true, 'viewLedger' => true,

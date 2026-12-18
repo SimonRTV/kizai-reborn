@@ -49,7 +49,7 @@ class UpdateStationMemberRequest extends FormRequest
     }
 
     /**
-     * Owners may grant every role; managers only the member role.
+     * Managers may grant every role.
      *
      * @return list<string>
      */
@@ -57,10 +57,10 @@ class UpdateStationMemberRequest extends FormRequest
     {
         $station = $user instanceof User ? $user->currentStation : null;
 
-        if ($user instanceof User && $station !== null && $user->ownsStation($station)) {
+        if ($user instanceof User && $station !== null && $user->managesStation($station)) {
             return array_map(fn (MembershipRole $role): string => $role->value, MembershipRole::cases());
         }
 
-        return [MembershipRole::Member->value];
+        return [];
     }
 }

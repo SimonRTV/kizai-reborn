@@ -18,6 +18,7 @@ use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Http\Requests\Catalog\IndexEquipmentItemRequest;
 use App\Http\Requests\Catalog\StoreEquipmentItemRequest;
+use App\Http\Requests\Catalog\UpdateEquipmentConditionRequest;
 use App\Http\Requests\Catalog\UpdateEquipmentItemRequest;
 use App\Models\EquipmentIssue;
 use App\Models\EquipmentItem;
@@ -153,7 +154,7 @@ class EquipmentItemController extends Controller
 
         /** @var User $user */
         $user = $request->user();
-        $canManage = $user->managesStation($station);
+        $canManage = $user->operatesStation($station);
         $equipmentItem->load(['category', 'currentLocation', 'kits', 'kits.attachments', 'attachments']);
         $canRetire = Gate::allows('retire', $equipmentItem);
         $canReturnToService = Gate::allows('returnToService', [EquipmentIssue::class, $equipmentItem]);
@@ -184,6 +185,7 @@ class EquipmentItemController extends Controller
             'canManage' => $canManage,
             'permissions' => [
                 'update' => Gate::allows('update', $equipmentItem),
+                'updateCondition' => Gate::allows('updateCondition', $equipmentItem),
                 'retire' => $canRetire,
                 'reactivate' => $canRetire && $equipmentItem->lifecycle_status === EquipmentLifecycleStatus::Retired,
                 'returnToService' => $canReturnToService,
@@ -193,6 +195,7 @@ class EquipmentItemController extends Controller
                 'viewIssues' => Gate::allows('viewAny', EquipmentIssue::class),
                 'reportIssue' => Gate::allows('report', [EquipmentIssue::class, $equipmentItem]),
             ],
+            'conditions' => Gate::allows('updateCondition', $equipmentItem) ? $this->conditionOptions($equipmentItem) : [],
             'maintenance' => app(EquipmentMaintenanceSummary::class)->handle($equipmentItem, $user),
             'qrCode' => $qrCodes->dataUri(route('scan.equipment.show', $equipmentItem)),
             // The return-to-service dialog only exists for equipment in maintenance or declared missing.
@@ -239,6 +242,21 @@ class EquipmentItemController extends Controller
         $save->handle($station, $user, $request->payload(), $equipmentItem);
 
         return $this->withSuccessToast(to_route('equipment.show', $equipmentItem), 'Matériel mis à jour.');
+    }
+
+    /**
+     * Technicians keep the condition and the catalog photo up to date without the rest of the catalogue form.
+     */
+    public function updateCondition(UpdateEquipmentConditionRequest $request, EquipmentItem $equipmentItem, SaveEquipmentItem $save): RedirectResponse
+    {
+        $station = $this->currentStation($request);
+        abort_unless($equipmentItem->station_id === $station->id, 404);
+
+        /** @var User $user */
+        $user = $request->user();
+        $save->handle($station, $user, $request->payload(), $equipmentItem);
+
+        return $this->withSuccessToast(to_route('equipment.show', $equipmentItem), 'État du matériel mis à jour.');
     }
 
     public function destroy(Request $request, EquipmentItem $equipmentItem, RetireEquipmentItem $retire): RedirectResponse
@@ -350,6 +368,19 @@ class EquipmentItemController extends Controller
     }
 
     /**
+     * Conditions offered for an item, as select options.
+     *
+     * @return list<array{value: string, label: string}>
+     */
+    private function conditionOptions(?EquipmentItem $equipmentItem = null): array
+    {
+        return array_map(
+            fn (EquipmentCondition $condition): array => ['value' => $condition->value, 'label' => $condition->label()],
+            StoreEquipmentItemRequest::allowedConditions($equipmentItem),
+        );
+    }
+
+    /**
      * Options of the catalogue form. Only active categories and locations are offered, plus the
      * item's current ones when they were deactivated (flagged inactive). "Inutilisable" and
      * "Manquant" are declared through the issue workflow, so they are only listed when the item
@@ -359,8 +390,6 @@ class EquipmentItemController extends Controller
      */
     private function formOptions(Station $station, ?EquipmentItem $equipmentItem = null): array
     {
-        $conditions = collect(StoreEquipmentItemRequest::allowedConditions($equipmentItem));
-
         return [
             'categories' => $station->equipmentCategories()
                 ->where(fn (Builder $query) => $query->where('is_active', true)->orWhere('id', $equipmentItem?->equipment_category_id))
@@ -370,10 +399,7 @@ class EquipmentItemController extends Controller
                 ->where(fn (Builder $query) => $query->where('is_active', true)->orWhere('id', $equipmentItem?->current_location_id))
                 ->orderBy('name')
                 ->get(['id', 'name', 'is_active']),
-            'conditions' => $conditions
-                ->map(fn (EquipmentCondition $condition): array => ['value' => $condition->value, 'label' => $condition->label()])
-                ->values()
-                ->all(),
+            'conditions' => $this->conditionOptions($equipmentItem),
             'maximumAcquisitionDate' => now($station->timezone)->toDateString(),
             'currency' => $station->currency,
         ];

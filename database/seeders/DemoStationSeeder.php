@@ -89,16 +89,16 @@ class DemoStationSeeder extends Seeder
     public const CONTROL_ROOM_CATEGORY = 'Régie et diffusion';
 
     /**
-     * @var list<array{name: string, email: string, role: 'owner'|'manager'|'member', auto: bool, self: bool}>
+     * @var list<array{name: string, email: string, role: 'manager'|'technician'|'member', auto: bool, self: bool}>
      */
     private const MEMBERS = [
-        ['name' => 'Utilisateur test', 'email' => 'test@example.com', 'role' => 'owner', 'auto' => true, 'self' => true],
+        ['name' => 'Utilisateur test', 'email' => 'test@example.com', 'role' => 'manager', 'auto' => true, 'self' => true],
         ['name' => 'Sophie Keller', 'email' => 'sophie.keller@example.com', 'role' => 'manager', 'auto' => true, 'self' => true],
         ['name' => 'Marco Rossi', 'email' => 'marco.rossi@example.com', 'role' => 'manager', 'auto' => true, 'self' => true],
         ['name' => 'Nadia Benali', 'email' => 'nadia.benali@example.com', 'role' => 'member', 'auto' => true, 'self' => true],
         ['name' => 'Pierre Dubois', 'email' => 'pierre.dubois@example.com', 'role' => 'member', 'auto' => false, 'self' => true],
         ['name' => 'Lea Meier', 'email' => 'lea.meier@example.com', 'role' => 'member', 'auto' => false, 'self' => false],
-        ['name' => 'Jonas Frei', 'email' => 'jonas.frei@example.com', 'role' => 'member', 'auto' => true, 'self' => true],
+        ['name' => 'Jonas Frei', 'email' => 'jonas.frei@example.com', 'role' => 'technician', 'auto' => true, 'self' => true],
         ['name' => 'Maya Fernandes', 'email' => 'maya.fernandes@example.com', 'role' => 'member', 'auto' => false, 'self' => true],
         ['name' => 'David Nguyen', 'email' => 'david.nguyen@example.com', 'role' => 'member', 'auto' => false, 'self' => false],
     ];
@@ -2025,7 +2025,7 @@ class DemoStationSeeder extends Seeder
     private function activateForOwner(): void
     {
         $this->station->users()->syncWithoutDetaching([$this->owner->id => [
-            'role' => 'owner',
+            'role' => 'manager',
             'can_auto_approve' => true,
             'can_self_service' => true,
         ]]);

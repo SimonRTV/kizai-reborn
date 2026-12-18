@@ -218,6 +218,11 @@ const endsAt = ref(
     stationLocalInput(props.reservation?.ends_at ?? props.defaults?.ends_at),
 );
 
+/** Both values share the `YYYY-MM-DDTHH:mm` format, so comparing the strings compares the moments. */
+const periodIsInvalid = computed(
+    () => !!startsAt.value && !!endsAt.value && endsAt.value <= startsAt.value,
+);
+
 /*
  * Production, title and destination are held in state: choosing a production prefills the title,
  * the destination and the period while they are still empty, and never overwrites what was typed.
@@ -515,7 +520,7 @@ async function loadAvailability() {
     const sequence = ++requestSequence;
     availabilityError.value = null;
 
-    if (!startsAt.value || !endsAt.value || endsAt.value <= startsAt.value) {
+    if (!startsAt.value || !endsAt.value || periodIsInvalid.value) {
         equipmentGroups.value = [];
         kits.value = [];
         vehicleAvailability.value = [];
@@ -967,9 +972,17 @@ onMounted(async () => {
                                 v-model="endsAt"
                                 name="ends_at"
                                 type="datetime-local"
+                                :min="startsAt || undefined"
+                                :aria-invalid="periodIsInvalid || undefined"
                                 required
                             />
-                            <InputError :message="errors.ends_at" />
+                            <InputError
+                                :message="
+                                    periodIsInvalid
+                                        ? 'La fin doit être postérieure au début.'
+                                        : errors.ends_at
+                                "
+                            />
                         </div>
                     </section>
 
@@ -1656,7 +1669,9 @@ onMounted(async () => {
                             type="submit"
                             name="submit"
                             value="1"
-                            :disabled="processing || !selectedCount"
+                            :disabled="
+                                processing || !selectedCount || periodIsInvalid
+                            "
                         >
                             <Spinner v-if="processing" />
                             <CalendarCheck2 class="size-4" />
@@ -1674,7 +1689,9 @@ onMounted(async () => {
                             variant="outline"
                             name="submit"
                             value="0"
-                            :disabled="processing || !selectedCount"
+                            :disabled="
+                                processing || !selectedCount || periodIsInvalid
+                            "
                         >
                             Enregistrer le brouillon
                         </Button>

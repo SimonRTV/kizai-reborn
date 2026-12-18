@@ -52,7 +52,7 @@ class ReturnReservation
             $reservation->load(['station', 'items.equipmentItem']);
             $inputById = collect($data['items'])->keyBy(fn (array $item) => (int) $item['reservation_item_id']);
             $this->wholeKits->handle($reservation, $inputById->keys()->all(), EnsureIndivisibleKitsMoveWhole::RETURN);
-            $isManager = $actor->managesStation($reservation->station);
+            $isManager = $actor->operatesStation($reservation->station);
             $acceptImmediately = $isManager || ! $reservation->station->self_return_requires_inspection;
             $ledgerItems = [];
 

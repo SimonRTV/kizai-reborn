@@ -10,6 +10,7 @@ use App\Actions\Reservations\SaveReservation;
 use App\Actions\Vehicles\VehicleLoadoutAvailability;
 use App\Enums\EquipmentLifecycleStatus;
 use App\Enums\HandoffMode;
+use App\Enums\MembershipRole;
 use App\Enums\ReservationItemStatus;
 use App\Enums\ReservationStatus;
 use App\Http\Requests\Reservations\CancelReservationRequest;
@@ -55,7 +56,7 @@ class ReservationController extends Controller
         $station = $this->currentStation($request);
         /** @var User $user */
         $user = $request->user();
-        $canManage = $user->managesStation($station);
+        $canManage = $user->operatesStation($station);
         $filters = $request->filters($station, $user);
         $view = $filters['view'];
         $status = $filters['status'];
@@ -135,6 +136,7 @@ class ReservationController extends Controller
                 ? $station->users()->orderBy('name')->get(['users.id', 'users.name'])->map(fn (User $person): array => ['id' => $person->id, 'name' => $person->name])
                 : [['id' => $user->id, 'name' => $user->name]],
             'canManage' => $canManage,
+            'canApprove' => $user->managesStation($station),
         ]);
     }
 
@@ -514,7 +516,7 @@ class ReservationController extends Controller
     }
 
     /**
-     * Self-service right from the already loaded membership pivot (owners and managers always qualify).
+     * Self-service right from the already loaded membership pivot (managers and technicians always qualify).
      */
     private function memberCanSelfService(User $member, Station $station): bool
     {
@@ -524,7 +526,7 @@ class ReservationController extends Controller
             return $member->canSelfServiceFor($station);
         }
 
-        return in_array($pivot->getAttribute('role'), ['owner', 'manager'], true)
+        return in_array($pivot->getAttribute('role'), MembershipRole::operatingValues(), true)
             || (bool) $pivot->getAttribute('can_self_service');
     }
 

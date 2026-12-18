@@ -24,29 +24,29 @@ class InventoryAuditPolicy
     {
         $station = $user->currentStation;
 
-        return $user->can(self::VIEW) && $station !== null && $user->managesStation($station);
+        return $user->can(self::VIEW) && $station !== null && $user->operatesStation($station);
     }
 
     public function view(User $user, InventoryAudit $inventoryAudit): bool
     {
-        return $user->can(self::VIEW) && $this->managesAuditStation($user, $inventoryAudit);
+        return $user->can(self::VIEW) && $this->operatesAuditStation($user, $inventoryAudit);
     }
 
     public function create(User $user): bool
     {
         $station = $user->currentStation;
 
-        return $user->can(self::MANAGE) && $station !== null && $user->managesStation($station);
+        return $user->can(self::MANAGE) && $station !== null && $user->operatesStation($station);
     }
 
     public function scan(User $user, InventoryAudit $inventoryAudit): bool
     {
-        return $user->can(self::MANAGE) && $this->managesAuditStation($user, $inventoryAudit);
+        return $user->can(self::MANAGE) && $this->operatesAuditStation($user, $inventoryAudit);
     }
 
     public function complete(User $user, InventoryAudit $inventoryAudit): bool
     {
-        return $user->can(self::MANAGE) && $this->managesAuditStation($user, $inventoryAudit);
+        return $user->can(self::MANAGE) && $this->operatesAuditStation($user, $inventoryAudit);
     }
 
     /**
@@ -54,12 +54,12 @@ class InventoryAuditPolicy
      */
     public function cancel(User $user, InventoryAudit $inventoryAudit): bool
     {
-        return $user->can(self::MANAGE) && $this->managesAuditStation($user, $inventoryAudit);
+        return $user->can(self::MANAGE) && $this->operatesAuditStation($user, $inventoryAudit);
     }
 
-    private function managesAuditStation(User $user, InventoryAudit $inventoryAudit): bool
+    private function operatesAuditStation(User $user, InventoryAudit $inventoryAudit): bool
     {
         return $user->current_station_id === $inventoryAudit->station_id
-            && $user->managesStation($inventoryAudit->station);
+            && $user->operatesStation($inventoryAudit->station);
     }
 }

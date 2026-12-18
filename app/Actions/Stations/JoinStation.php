@@ -40,7 +40,7 @@ class JoinStation
      * The station that accounts created by an administrator join automatically.
      *
      * Only when `stations.auto_join` is enabled, exactly one non-archived station exists and that station still
-     * has an owner whose account is not suspended: nobody lands in a station that nobody can run.
+     * has a manager whose account is not suspended: nobody lands in a station that nobody can run.
      */
     public function automaticStation(): ?Station
     {
@@ -51,17 +51,17 @@ class JoinStation
         $stations = Station::query()->whereNull('archived_at')->limit(2)->get();
         $station = $stations->count() === 1 ? $stations->first() : null;
 
-        if ($station === null || ! $this->hasActiveOwner($station)) {
+        if ($station === null || ! $this->hasActiveManager($station)) {
             return null;
         }
 
         return $station;
     }
 
-    private function hasActiveOwner(Station $station): bool
+    private function hasActiveManager(Station $station): bool
     {
         return $station->users()
-            ->wherePivot('role', MembershipRole::Owner->value)
+            ->wherePivot('role', MembershipRole::Manager->value)
             ->whereNull('users.disabled_at')
             ->exists();
     }

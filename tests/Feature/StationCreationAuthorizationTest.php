@@ -75,7 +75,7 @@ class StationCreationAuthorizationTest extends TestCase
         $station = Station::query()->sole();
 
         $this->assertSame($station->id, $user->fresh()->current_station_id);
-        $this->assertSame('owner', $user->membershipFor($station)?->getAttribute('role'));
+        $this->assertSame('manager', $user->membershipFor($station)?->getAttribute('role'));
         $this->assertEquals(1, $user->membershipFor($station)?->getAttribute('can_auto_approve'));
         $this->assertEquals(1, $user->membershipFor($station)?->getAttribute('can_self_service'));
         $this->assertSame('premiere-station', $station->slug);
@@ -100,9 +100,9 @@ class StationCreationAuthorizationTest extends TestCase
         $this->assertStringContainsString('name="robots" content="none"', $head);
     }
 
-    public function test_owners_can_create_another_station(): void
+    public function test_managers_can_create_another_station(): void
     {
-        $user = $this->createStationMember(role: 'owner');
+        $user = $this->createStationMember(role: 'manager');
 
         $this->actingAs($user)->get(route('stations.create'))->assertOk();
 
@@ -114,13 +114,13 @@ class StationCreationAuthorizationTest extends TestCase
 
         $createdStation = Station::query()->where('name', 'Seconde station')->sole();
 
-        $this->assertSame('owner', $user->membershipFor($createdStation)?->getAttribute('role'));
+        $this->assertSame('manager', $user->membershipFor($createdStation)?->getAttribute('role'));
         $this->assertSame($createdStation->id, $user->fresh()->current_station_id);
     }
 
     public function test_station_slugs_are_deduplicated_and_inspection_can_be_disabled(): void
     {
-        $user = $this->createStationMember(role: 'owner');
+        $user = $this->createStationMember(role: 'manager');
         Station::factory()->create(['name' => 'Studio Nord', 'slug' => 'studio-nord']);
 
         $this->actingAs($user)->post(route('stations.store'), [
@@ -154,13 +154,13 @@ class StationCreationAuthorizationTest extends TestCase
     public static function nonOwnerRoles(): array
     {
         return [
-            'manager' => ['manager'],
+            'technician' => ['technician'],
             'member' => ['member'],
         ];
     }
 
     #[DataProvider('nonOwnerRoles')]
-    public function test_non_owners_cannot_access_or_submit_station_creation(string $role): void
+    public function test_non_managers_cannot_access_or_submit_station_creation(string $role): void
     {
         $user = $this->createStationMember(role: $role);
 
@@ -184,7 +184,7 @@ class StationCreationAuthorizationTest extends TestCase
             'timezone' => 'Europe/Zurich',
         ])->assertForbidden();
 
-        $owner = $this->createStationMember(role: 'owner');
+        $owner = $this->createStationMember(role: 'manager');
         $this->revokeMaterialPermission($owner, 'stations.create');
 
         $this->actingAs($owner)->get(route('stations.create'))->assertForbidden();
@@ -220,7 +220,7 @@ class StationCreationAuthorizationTest extends TestCase
             'timezone' => 'Europe/Zurich',
         ])->assertSessionHasNoErrors()->assertRedirect(route('dashboard'));
 
-        $this->assertSame('owner', $user->membershipFor(Station::query()->where('name', 'Nouvelle station')->sole())?->getAttribute('role'));
+        $this->assertSame('manager', $user->membershipFor(Station::query()->where('name', 'Nouvelle station')->sole())?->getAttribute('role'));
     }
 
     public function test_station_administrators_can_always_create_a_station(): void

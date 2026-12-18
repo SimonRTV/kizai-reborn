@@ -16,7 +16,7 @@ class PermissionLabelLocalizationTest extends TestCase
         $this->assertSame('Administrer', $permission['label'] ?? null);
         $this->assertSame('Stations', $permission['group_label'] ?? null);
         $this->assertTrue($permission['sensitive'] ?? false);
-        $this->assertStringContainsString('nommer un propriétaire', (string) ($permission['description'] ?? ''));
+        $this->assertStringContainsString('nommer un responsable', (string) ($permission['description'] ?? ''));
     }
 
     public function test_every_policy_permission_has_a_french_label_group_and_description(): void

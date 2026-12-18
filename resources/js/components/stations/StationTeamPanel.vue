@@ -96,11 +96,11 @@ const invitationGroups = computed(() =>
                     default-value="member"
                 >
                     <option value="member">Membre</option>
+                    <option v-if="canAssignElevatedRoles" value="technician">
+                        Technicien
+                    </option>
                     <option v-if="canAssignElevatedRoles" value="manager">
                         Responsable
-                    </option>
-                    <option v-if="canAssignElevatedRoles" value="owner">
-                        Propriétaire
                     </option>
                 </NativeSelect>
                 <InputError :message="errors.role" />

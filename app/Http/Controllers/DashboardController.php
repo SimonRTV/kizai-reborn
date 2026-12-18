@@ -51,7 +51,7 @@ class DashboardController extends Controller
         }
 
         $role = MembershipRole::from((string) $user->membershipFor($station)?->getAttribute('role'));
-        $isManagementView = $role->canManageOperations();
+        $isManagementView = $role->canOperateStation();
         $canViewReservations = $user->can('viewAny', Reservation::class);
         $canViewIssues = $user->can('viewAny', EquipmentIssue::class);
         $now = now();
@@ -68,7 +68,7 @@ class DashboardController extends Controller
                 'capabilities' => [
                     'can_auto_approve' => $user->canAutoApproveFor($station),
                     'can_self_service' => $user->canSelfServiceFor($station),
-                    'is_owner' => $role === MembershipRole::Owner,
+                    'can_manage' => $role->canManageStation(),
                 ],
                 'metrics' => $isManagementView
                     ? $this->managementMetrics($station, $now, $todayStart, $todayEnd, $agendaEnd)
@@ -80,7 +80,7 @@ class DashboardController extends Controller
             'managementWorkspace' => $isManagementView
                 ? $this->managementWorkspace($station, $now, $todayStart, $todayEnd, $agendaEnd, $conflicts, $canViewReservations, $canViewIssues)
                 : null,
-            'ownerSummary' => $role === MembershipRole::Owner ? $this->ownerSummary($station, $now) : null,
+            'managerSummary' => $role->canManageStation() ? $this->managerSummary($station, $now) : null,
             'maintenanceSummary' => $isManagementView && $canViewIssues ? app(MaintenanceOverview::class)->counts($station, $now) : null,
             'productionsAgenda' => app(DashboardProductions::class)->handle($station, $user),
             'vehiclesBoard' => $isManagementView ? app(DashboardVehicles::class)->handle($station, $user) : null,
@@ -100,13 +100,13 @@ class DashboardController extends Controller
                 'capabilities' => [
                     'can_auto_approve' => false,
                     'can_self_service' => false,
-                    'is_owner' => false,
+                    'can_manage' => false,
                 ],
                 'metrics' => (object) [],
             ],
             'memberWorkspace' => null,
             'managementWorkspace' => null,
-            'ownerSummary' => null,
+            'managerSummary' => null,
             'maintenanceSummary' => null,
             'productionsAgenda' => [],
             'timezone' => config('app.timezone'),
@@ -389,7 +389,7 @@ class DashboardController extends Controller
     /**
      * @return array{members: int, managers: int, pending_invitations: int, active_locations: int, active_equipment: int, available_equipment: int, availability_percent: int, stale_approvals: int, aging_issues: int, equipment_without_category: int, equipment_without_location: int, expired_invitations: int}
      */
-    private function ownerSummary(Station $station, CarbonInterface $now): array
+    private function managerSummary(Station $station, CarbonInterface $now): array
     {
         $activeEquipment = $station->equipmentItems()->where('lifecycle_status', EquipmentLifecycleStatus::Active);
         $activeEquipmentCount = (clone $activeEquipment)->count();
@@ -398,7 +398,7 @@ class DashboardController extends Controller
             ->count();
 
         return [
-            'members' => $station->users()->wherePivot('role', MembershipRole::Member->value)->count(),
+            'members' => $station->users()->wherePivot('role', '!=', MembershipRole::Manager->value)->count(),
             'managers' => $station->users()->wherePivot('role', MembershipRole::Manager->value)->count(),
             'pending_invitations' => $station->invitations()
                 ->whereNull('accepted_at')

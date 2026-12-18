@@ -15,11 +15,11 @@ use Spatie\Permission\Models\Permission;
 use Tests\Concerns\InteractsWithStations;
 use Tests\TestCase;
 
-class StationOwnerContinuityTest extends TestCase
+class StationManagerContinuityTest extends TestCase
 {
     use InteractsWithStations, LazilyRefreshDatabase;
 
-    private const DISABLE_MESSAGE = 'Ce compte est le seul propriétaire actif de la station « Studio Lausanne » : un autre propriétaire doit d’abord être nommé, dans les paramètres de la station ou par un administrateur dans Administration → Stations.';
+    private const DISABLE_MESSAGE = 'Ce compte est le seul responsable actif de la station « Studio Lausanne » : un autre responsable doit d’abord être nommé, dans les paramètres de la station ou par un administrateur dans Administration → Stations.';
 
     protected function setUp(): void
     {
@@ -41,11 +41,11 @@ class StationOwnerContinuityTest extends TestCase
         return $administrator;
     }
 
-    public function test_the_only_owner_of_a_station_with_other_members_cannot_be_suspended(): void
+    public function test_the_only_manager_of_a_station_with_other_members_cannot_be_suspended(): void
     {
         $station = $this->createStation(['name' => 'Studio Lausanne']);
-        $owner = $this->createStationMember($station, 'owner');
-        $this->createStationMember($station, 'manager');
+        $owner = $this->createStationMember($station, 'manager');
+        $this->createStationMember($station, 'technician');
 
         $this->actingAs($this->administrator())
             ->post(route('users.disable', $owner))
@@ -55,11 +55,11 @@ class StationOwnerContinuityTest extends TestCase
         $this->assertDatabaseMissing('user_management_events', ['user_id' => $owner->id, 'action' => 'disabled']);
     }
 
-    public function test_an_owner_can_be_suspended_when_another_active_owner_remains(): void
+    public function test_an_manager_can_be_suspended_when_another_active_manager_remains(): void
     {
         $station = $this->createStation(['name' => 'Studio Lausanne']);
-        $owner = $this->createStationMember($station, 'owner');
-        $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
+        $this->createStationMember($station, 'manager');
 
         $this->actingAs($this->administrator())
             ->post(route('users.disable', $owner))
@@ -68,11 +68,11 @@ class StationOwnerContinuityTest extends TestCase
         $this->assertNotNull($owner->fresh()?->disabled_at);
     }
 
-    public function test_a_suspended_co_owner_does_not_count_as_a_remaining_owner(): void
+    public function test_a_suspended_co_manager_does_not_count_as_a_remaining_manager(): void
     {
         $station = $this->createStation(['name' => 'Studio Lausanne']);
-        $owner = $this->createStationMember($station, 'owner');
-        $this->createStationMember($station, 'owner', userAttributes: ['disabled_at' => now()]);
+        $owner = $this->createStationMember($station, 'manager');
+        $this->createStationMember($station, 'manager', userAttributes: ['disabled_at' => now()]);
 
         try {
             app(DisableUser::class)->handle($owner);
@@ -84,10 +84,10 @@ class StationOwnerContinuityTest extends TestCase
         $this->assertNull($owner->fresh()?->disabled_at);
     }
 
-    public function test_the_owner_of_a_station_without_other_members_can_be_suspended(): void
+    public function test_the_manager_of_a_station_without_other_members_can_be_suspended(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
 
         $this->actingAs($this->administrator())
             ->post(route('users.disable', $owner))
@@ -100,29 +100,29 @@ class StationOwnerContinuityTest extends TestCase
     public function test_archived_stations_and_plain_memberships_do_not_block_suspension(): void
     {
         $archived = $this->createStation(['archived_at' => now()]);
-        $owner = $this->createStationMember($archived, 'owner');
+        $owner = $this->createStationMember($archived, 'manager');
         $this->createStationMember($archived, 'member');
         $active = $this->createStation();
-        $this->createStationMember($active, 'owner');
-        $this->attachToStation($owner, $active, 'manager');
+        $this->createStationMember($active, 'manager');
+        $this->attachToStation($owner, $active, 'technician');
 
         app(DisableUser::class)->handle($owner);
 
         $this->assertNotNull($owner->fresh()?->disabled_at);
     }
 
-    public function test_a_co_owner_can_be_deleted_and_the_station_keeps_its_other_owner(): void
+    public function test_a_co_manager_can_be_deleted_and_the_station_keeps_its_other_manager(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner', userAttributes: ['password' => 'password']);
-        $coOwner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager', userAttributes: ['password' => 'password']);
+        $coOwner = $this->createStationMember($station, 'manager');
 
         $this->actingAs($owner)
             ->delete(route('profile.destroy'), ['password' => 'password'])
             ->assertSessionHasNoErrors();
 
         $this->assertModelMissing($owner);
-        $this->assertTrue($coOwner->ownsStation($station));
+        $this->assertTrue($coOwner->managesStation($station));
         $this->assertNull($station->fresh()?->archived_at);
     }
 
@@ -130,9 +130,9 @@ class StationOwnerContinuityTest extends TestCase
     {
         $station = $this->createStation();
         $shared = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $this->attachToStation($owner, $shared);
-        $this->createStationMember($shared, 'owner');
+        $this->createStationMember($shared, 'manager');
 
         $this->actingAs($this->administrator())
             ->delete(route('users.destroy', $owner))
@@ -147,7 +147,7 @@ class StationOwnerContinuityTest extends TestCase
     public function test_deleting_the_only_member_of_a_station_revokes_its_pending_invitations(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $invitation = StationInvitation::factory()->for($station)->create(['email' => 'colleague@example.com']);
 
         app(DeleteUser::class)->handle($owner, $this->administrator());
@@ -156,10 +156,10 @@ class StationOwnerContinuityTest extends TestCase
         $this->assertNotNull($invitation->fresh()?->revoked_at);
     }
 
-    public function test_the_only_owner_of_a_shared_station_cannot_be_deleted_by_the_action(): void
+    public function test_the_only_manager_of_a_shared_station_cannot_be_deleted_by_the_action(): void
     {
         $station = $this->createStation(['name' => 'Studio Lausanne']);
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $this->createStationMember($station, 'member');
 
         try {

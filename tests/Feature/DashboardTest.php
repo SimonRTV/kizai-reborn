@@ -71,20 +71,20 @@ class DashboardTest extends TestCase
                 ->where('dashboard.capabilities', [
                     'can_auto_approve' => false,
                     'can_self_service' => false,
-                    'is_owner' => false,
+                    'can_manage' => false,
                 ])
                 ->where('memberWorkspace', null)
                 ->where('managementWorkspace', null)
-                ->where('ownerSummary', null)
+                ->where('managerSummary', null)
                 ->where('timezone', config('app.timezone')),
             );
 
         $this->assertSame('Tableau de bord - '.config('app.name'), $this->dashboardTitleFor($user));
     }
 
-    public function test_station_owners_see_the_management_dashboard(): void
+    public function test_station_managers_see_the_management_dashboard(): void
     {
-        $owner = $this->createStationMember(role: 'owner');
+        $owner = $this->createStationMember(role: 'manager');
 
         $this->actingAs($owner)
             ->get(route('dashboard'))
@@ -94,7 +94,7 @@ class DashboardTest extends TestCase
                 ->where('auth.user.id', $owner->id)
                 ->where('auth.user.name', $owner->name)
                 ->where('dashboard.mode', 'management')
-                ->where('dashboard.role', 'owner')
+                ->where('dashboard.role', 'manager')
                 ->where('timezone', $owner->currentStation->timezone));
     }
 
@@ -104,8 +104,8 @@ class DashboardTest extends TestCase
     public static function modeTitles(): array
     {
         return [
-            'owner' => ['owner', 'Tableau de bord des opérations'],
             'manager' => ['manager', 'Tableau de bord des opérations'],
+            'technician' => ['technician', 'Tableau de bord des opérations'],
             'member' => ['member', 'Mon tableau de bord'],
         ];
     }
@@ -134,10 +134,10 @@ class DashboardTest extends TestCase
         $this->assertSame($station->id, $user->fresh()->current_station_id);
     }
 
-    public function test_managers_see_station_wide_approvals_incidents_and_operational_reservations(): void
+    public function test_technicians_see_station_wide_approvals_incidents_and_operational_reservations(): void
     {
         $station = $this->createStation();
-        $manager = $this->createStationMember($station, 'manager');
+        $manager = $this->createStationMember($station, 'technician');
         $member = $this->createStationMember($station, 'member');
 
         $requested = Reservation::factory()->for($station)->create([
@@ -195,7 +195,7 @@ class DashboardTest extends TestCase
             ->assertInertia(fn (Assert $page) => $page
                 ->component('Dashboard')
                 ->where('dashboard.mode', 'management')
-                ->where('dashboard.role', 'manager')
+                ->where('dashboard.role', 'technician')
                 ->where('dashboard.metrics.pending_approvals', 1)
                 ->where('dashboard.metrics.pending_handover', 1)
                 ->where('dashboard.metrics.open_issues', 1)
@@ -204,7 +204,7 @@ class DashboardTest extends TestCase
                 ->where('dashboard.metrics.maintenance', 1)
                 ->missing('dashboard.metrics.available')
                 ->where('memberWorkspace', null)
-                ->where('ownerSummary', null)
+                ->where('managerSummary', null)
                 ->has('managementWorkspace.pending_approvals', 1)
                 ->where('managementWorkspace.pending_approvals.0.id', $requested->id)
                 ->where('managementWorkspace.pending_approvals.0.responsible_user.name', $member->name)
@@ -386,10 +386,10 @@ class DashboardTest extends TestCase
                 ->etc());
     }
 
-    public function test_the_owner_catalogue_links_list_equipment_without_category_or_location(): void
+    public function test_the_manager_catalogue_links_list_equipment_without_category_or_location(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
+        $owner = $this->createStationMember($station, 'manager');
         $location = Location::factory()->for($station)->create();
         $category = EquipmentCategory::factory()->for($station)->create();
         $complete = EquipmentItem::factory()->for($station)->create([
@@ -505,7 +505,7 @@ class DashboardTest extends TestCase
                 ->missing('dashboard.metrics.open_issues')
                 ->missing('dashboard.metrics.pending_handover')
                 ->where('managementWorkspace', null)
-                ->where('ownerSummary', null)
+                ->where('managerSummary', null)
                 ->has('memberWorkspace.attention', 3)
                 ->has('memberWorkspace.equipment_in_care', 1)
                 ->where('memberWorkspace.equipment_in_care.0.id', $ownCheckedOut->id)
@@ -515,11 +515,11 @@ class DashboardTest extends TestCase
                 ->etc());
     }
 
-    public function test_owners_receive_governance_summaries_in_addition_to_operational_queues(): void
+    public function test_managers_receive_governance_summaries_in_addition_to_operational_queues(): void
     {
         $station = $this->createStation();
-        $owner = $this->createStationMember($station, 'owner');
-        $this->createStationMember($station, 'manager');
+        $owner = $this->createStationMember($station, 'manager');
+        $this->createStationMember($station, 'technician');
         $members = collect([
             $this->createStationMember($station, 'member'),
             $this->createStationMember($station, 'member'),
@@ -555,20 +555,20 @@ class DashboardTest extends TestCase
             ->get(route('dashboard'))
             ->assertOk()
             ->assertInertia(fn (Assert $page) => $page
-                ->where('dashboard.role', 'owner')
-                ->where('dashboard.capabilities.is_owner', true)
-                ->where('ownerSummary.members', 2)
-                ->where('ownerSummary.managers', 1)
-                ->where('ownerSummary.pending_invitations', 1)
-                ->where('ownerSummary.active_locations', 2)
-                ->where('ownerSummary.active_equipment', 2)
-                ->where('ownerSummary.available_equipment', 1)
-                ->where('ownerSummary.availability_percent', 50)
-                ->where('ownerSummary.stale_approvals', 1)
-                ->where('ownerSummary.aging_issues', 1)
-                ->where('ownerSummary.equipment_without_category', 2)
-                ->where('ownerSummary.equipment_without_location', 2)
-                ->where('ownerSummary.expired_invitations', 1)
+                ->where('dashboard.role', 'manager')
+                ->where('dashboard.capabilities.can_manage', true)
+                ->where('managerSummary.members', 3)
+                ->where('managerSummary.managers', 1)
+                ->where('managerSummary.pending_invitations', 1)
+                ->where('managerSummary.active_locations', 2)
+                ->where('managerSummary.active_equipment', 2)
+                ->where('managerSummary.available_equipment', 1)
+                ->where('managerSummary.availability_percent', 50)
+                ->where('managerSummary.stale_approvals', 1)
+                ->where('managerSummary.aging_issues', 1)
+                ->where('managerSummary.equipment_without_category', 2)
+                ->where('managerSummary.equipment_without_location', 2)
+                ->where('managerSummary.expired_invitations', 1)
                 ->has('managementWorkspace')
                 ->etc());
     }
