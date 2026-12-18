@@ -82,8 +82,7 @@ const roleLabel = computed(
                 class="border-kizai-terracotta/30 bg-kizai-terracotta/10 text-kizai-terracotta rounded-xl border p-4 text-sm"
             >
                 <template v-if="currentEmail">
-                    Vous êtes connecté avec <strong>{{ currentEmail }}</strong
-                    >.
+                    Vous êtes connecté avec <strong>{{ currentEmail }}</strong>.
                 </template>
                 Connectez-vous avec {{ invitation.email }} pour accepter cette
                 invitation.

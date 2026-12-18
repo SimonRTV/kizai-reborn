@@ -1135,9 +1135,7 @@ function issuedItems(reservation: Reservation): ReservationItem[] {
                             </p>
                             <span
                                 class="bg-muted rounded-full px-2.5 py-1 text-xs font-medium"
-                                >{{
-                                    issuedItems(reservation).length
-                                }}
+                                >{{ issuedItems(reservation).length }}
                                 élément(s)</span
                             >
                         </Link>

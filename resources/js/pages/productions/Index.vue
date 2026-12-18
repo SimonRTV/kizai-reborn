@@ -265,9 +265,7 @@ useInstantItemSearch(search, applySearch);
                                 />{{ production.crew_count }} en équipe
                             </span>
                             <span
-                                >{{
-                                    production.reservations_count
-                                }}
+                                >{{ production.reservations_count }}
                                 réservation(s)</span
                             >
                         </span>

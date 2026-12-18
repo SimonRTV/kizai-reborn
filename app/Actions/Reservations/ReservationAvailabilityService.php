@@ -338,12 +338,11 @@ class ReservationAvailabilityService
                     ->sortBy(fn (EquipmentItem $item): string => mb_strtolower($item->asset_tag), SORT_NATURAL)
                     ->map(fn (EquipmentItem $item): array => $this->equipmentPayload($item))
                     ->values();
-                $items = $payloads->reject(fn (array $item): bool => isset($unavailableReasons[$item['id']]))->values()->all();
-                $unavailableItems = $payloads
+                $items = array_values($payloads->reject(fn (array $item): bool => isset($unavailableReasons[$item['id']]))->all());
+                $unavailableItems = array_values($payloads
                     ->filter(fn (array $item): bool => isset($unavailableReasons[$item['id']]))
                     ->map(fn (array $item): array => [...$item, ...$unavailableReasons[$item['id']]])
-                    ->values()
-                    ->all();
+                    ->all());
 
                 return [
                     'key' => $key,

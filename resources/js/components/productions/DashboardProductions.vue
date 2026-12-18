@@ -118,9 +118,7 @@ defineProps<{
                                 />{{ production.lead_user.name }}
                             </span>
                             <span
-                                >{{
-                                    production.reservations_count
-                                }}
+                                >{{ production.reservations_count }}
                                 réservation(s)</span
                             >
                         </p>

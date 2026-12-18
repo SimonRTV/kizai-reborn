@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Builder;
  * The compact "productions running or starting soon" block of the dashboard.
  *
  * Station managers follow every production of the station; members the ones they created, lead or crew on.
+ *
+ * @phpstan-type ProductionRow array{id: string, code: string|null, name: string, client: string|null, status: string, phase: 'current'|'upcoming', starts_on: string, ends_on: string, location_name: string|null, lead_user: array{id: int, name: string}|null, reservations_count: int}
  */
 class DashboardProductions
 {
@@ -21,7 +23,7 @@ class DashboardProductions
     private const LIMIT = 8;
 
     /**
-     * @return list<array{id: string, code: string|null, name: string, client: string|null, status: string, phase: 'current'|'upcoming', starts_on: string, ends_on: string, location_name: string|null, lead_user: array{id: int, name: string}|null, reservations_count: int}>
+     * @return list<ProductionRow>
      */
     public function handle(Station $station, User $user): array
     {
@@ -32,7 +34,7 @@ class DashboardProductions
         $today = now($station->timezone)->toDateString();
         $horizon = now($station->timezone)->addDays(self::DAYS_AHEAD)->toDateString();
 
-        return array_values($station->productions()
+        return array_map(fn (Production $production): array => $this->productionRow($production, $today), array_values($station->productions()
             ->whereNull('archived_at')
             ->whereNotIn('status', [ProductionStatus::Wrapped, ProductionStatus::Cancelled])
             ->whereDate('ends_on', '>=', $today)
@@ -47,19 +49,26 @@ class DashboardProductions
             ->orderBy('name')
             ->limit(self::LIMIT)
             ->get()
-            ->map(fn (Production $production): array => [
-                'id' => $production->id,
-                'code' => $production->code,
-                'name' => $production->name,
-                'client' => $production->client,
-                'status' => $production->status->value,
-                'phase' => $production->starts_on->toDateString() <= $today ? 'current' : 'upcoming',
-                'starts_on' => $production->starts_on->toDateString(),
-                'ends_on' => $production->ends_on->toDateString(),
-                'location_name' => $production->location_name,
-                'lead_user' => $production->leadUser?->only(['id', 'name']),
-                'reservations_count' => (int) $production->getAttribute('reservations_count'),
-            ])
-            ->all());
+            ->all()));
+    }
+
+    /**
+     * @return ProductionRow
+     */
+    private function productionRow(Production $production, string $today): array
+    {
+        return [
+            'id' => $production->id,
+            'code' => $production->code,
+            'name' => $production->name,
+            'client' => $production->client,
+            'status' => $production->status->value,
+            'phase' => $production->starts_on->toDateString() <= $today ? 'current' : 'upcoming',
+            'starts_on' => $production->starts_on->toDateString(),
+            'ends_on' => $production->ends_on->toDateString(),
+            'location_name' => $production->location_name,
+            'lead_user' => $production->leadUser?->only(['id', 'name']),
+            'reservations_count' => (int) $production->getAttribute('reservations_count'),
+        ];
     }
 }

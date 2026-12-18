@@ -15,12 +15,12 @@
         "laravel/chisel": "^0.1.0",
         "laravel/fortify": "^1.37.2",
         "laravel/framework": "^13.17",
-        "laravel/head": "^0.2",
+        "laravel/head": "^0.3",
         "laravel/tinker": "^3.0",
         "laravel/wayfinder": "^0.1.14",
         "league/flysystem-aws-s3-v3": "^3.0",
         "spatie/laravel-permission": "^8.3",
-        "symfony/html-sanitizer": "^7.4"
+        "symfony/html-sanitizer": "^8.2"
     },
     "require-dev": {
         "fakerphp/faker": "^1.24",
@@ -32,7 +32,7 @@
         "laravel/sail": "^1.53",
         "mockery/mockery": "^1.6",
         "nunomaduro/collision": "^8.9.3",
-        "phpunit/phpunit": "^12.5.23"
+        "phpunit/phpunit": "^13.5"
     },
     "autoload": {
         "psr-4": {

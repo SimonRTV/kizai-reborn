@@ -59,8 +59,7 @@ HELP;
 
     public function handle(Filesystem $files): int
     {
-        $nameArgument = $this->argument('name');
-        $name = is_string($nameArgument) ? $nameArgument : '';
+        $name = $this->argument('name');
         if (! preg_match('/^[A-Z][A-Za-z0-9]{0,63}$/', $name) || Str::singular($name) !== $name) {
             $this->error('Use a singular PascalCase name, for example Project or ProjectNote.');
 

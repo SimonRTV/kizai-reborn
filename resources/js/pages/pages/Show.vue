@@ -344,9 +344,7 @@ setLayoutProps({
                             <span
                                 v-if="wordCount"
                                 class="flex items-center gap-1.5"
-                                ><Clock3 class="size-3.5" />{{
-                                    readingMinutes
-                                }}
+                                ><Clock3 class="size-3.5" />{{ readingMinutes }}
                                 min de lecture</span
                             >
                         </div>

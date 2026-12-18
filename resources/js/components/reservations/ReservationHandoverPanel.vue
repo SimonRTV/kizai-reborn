@@ -147,9 +147,8 @@ function toggle(item: ReservationItem, isSelected: boolean): void {
                 />
                 <p>
                     Sortie anticipée : cette réservation ne commence que le
-                    <strong>{{ startsAtLabel }}</strong
-                    >. Vérifiez qu’il s’agit bien du matériel de cette
-                    réservation.
+                    <strong>{{ startsAtLabel }}</strong>. Vérifiez qu’il s’agit
+                    bien du matériel de cette réservation.
                 </p>
             </div>
             <div

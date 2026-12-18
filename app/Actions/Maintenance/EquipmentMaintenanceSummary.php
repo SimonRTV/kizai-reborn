@@ -41,7 +41,12 @@ class EquipmentMaintenanceSummary
         $canViewIssues = Gate::forUser($user)->allows('viewAny', EquipmentIssue::class);
 
         $plans = Gate::forUser($user)->allows('viewAny', MaintenancePlan::class)
-            ? array_values(MaintenancePlan::query()
+            ? array_map(function (MaintenancePlan $plan) use ($equipmentItem, $station, $today): array {
+                $plan->setRelation('station', $station);
+                $plan->setRelation('equipmentItem', $plan->equipment_item_id === null ? null : $equipmentItem);
+
+                return $this->planRow($plan, $today);
+            }, array_values(MaintenancePlan::query()
                 ->where('station_id', $equipmentItem->station_id)
                 ->where(fn (Builder $query) => $query
                     ->where('equipment_item_id', $equipmentItem->id)
@@ -51,26 +56,7 @@ class EquipmentMaintenanceSummary
                 ->orderBy('next_due_on')
                 ->orderBy('name')
                 ->get()
-                ->map(function (MaintenancePlan $plan) use ($equipmentItem, $station, $today): array {
-                    $plan->setRelation('station', $station);
-                    $plan->setRelation('equipmentItem', $plan->equipment_item_id === null ? null : $equipmentItem);
-
-                    return [
-                        'id' => $plan->id,
-                        'name' => $plan->name,
-                        'scope' => $plan->equipment_item_id === null ? 'category' : 'item',
-                        'interval_months' => $plan->interval_months,
-                        'interval_km' => $plan->interval_km,
-                        'lead_days' => $plan->lead_days,
-                        'next_due_on' => $plan->next_due_on?->toDateString(),
-                        'next_due_km' => $plan->next_due_km,
-                        'last_done_on' => $plan->last_done_on?->toDateString(),
-                        'is_active' => $plan->is_active,
-                        'notes' => $plan->notes,
-                        'state' => $plan->is_active ? $this->schedule->state($plan, $today) : 'inactive',
-                    ];
-                })
-                ->all())
+                ->all()))
             : [];
 
         $openIssues = $equipmentItem->issues()
@@ -102,6 +88,27 @@ class EquipmentMaintenanceSummary
             'can_plan' => $equipmentItem->lifecycle_status !== EquipmentLifecycleStatus::Retired
                 && Gate::forUser($user)->allows('create', MaintenancePlan::class),
             'can_view_issues' => $canViewIssues,
+        ];
+    }
+
+    /**
+     * @return PlanRow
+     */
+    private function planRow(MaintenancePlan $plan, CarbonImmutable $today): array
+    {
+        return [
+            'id' => $plan->id,
+            'name' => $plan->name,
+            'scope' => $plan->equipment_item_id === null ? 'category' : 'item',
+            'interval_months' => $plan->interval_months,
+            'interval_km' => $plan->interval_km,
+            'lead_days' => $plan->lead_days,
+            'next_due_on' => $plan->next_due_on?->toDateString(),
+            'next_due_km' => $plan->next_due_km,
+            'last_done_on' => $plan->last_done_on?->toDateString(),
+            'is_active' => $plan->is_active,
+            'notes' => $plan->notes,
+            'state' => $plan->is_active ? $this->schedule->state($plan, $today) : 'inactive',
         ];
     }
 
